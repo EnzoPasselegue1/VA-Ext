@@ -10,6 +10,9 @@
   const current = readEpisode(epSlug);
   if (!current) return;
 
+  // Opening/ending skip button in the player iframe (see skip.js / player.js)
+  VASkip.serve({ slug, title: readTitle() || slug, num: current.num });
+
   const anime = (await VA.get(slug)) || {
     slug,
     title: "",

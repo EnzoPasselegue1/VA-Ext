@@ -5,6 +5,8 @@ const detailBody = document.getElementById("detail-body");
 const searchEl = document.getElementById("search");
 const statsEl = document.getElementById("stats");
 const statsBody = document.getElementById("stats-body");
+const achEl = document.getElementById("ach");
+const achBody = document.getElementById("ach-body");
 const filtersEl = document.getElementById("filters");
 let tab = "progress";
 let filter = "all"; // "all" | "fav" | "tag:<name>"
@@ -29,12 +31,15 @@ document.getElementById("back").addEventListener("click", () =>
 );
 document.getElementById("open-stats").addEventListener("click", showStats);
 document.getElementById("stats-back").addEventListener("click", showHome);
+document.getElementById("open-ach").addEventListener("click", showAchievements);
+document.getElementById("ach-back").addEventListener("click", showHome);
 
 // ---- Screen 1: series list ----
 
 function showHome() {
   detailEl.hidden = true;
   statsEl.hidden = true;
+  achEl.hidden = true;
   homeEl.hidden = false;
   renderHome();
 }
@@ -139,6 +144,7 @@ async function showDetail(slug, from = detailFrom) {
   if (!anime) return showHome();
   homeEl.hidden = true;
   statsEl.hidden = true;
+  achEl.hidden = true;
   detailEl.hidden = false;
   detailBody.replaceChildren(detail(anime));
   window.scrollTo(0, 0);
@@ -279,12 +285,49 @@ function detail(anime) {
       await VA.save(anime);
       showDetail(anime.slug);
     });
-    item.append(ok, a, date, x);
+    const skips = el("span", "skips");
+    item.append(ok, a, skips, date, x);
     list.append(item);
+    skipBadges(skips, anime.slug, num);
   });
 
   root.append(hero, actions, tagsH, tagsBox, h2, list);
   return root;
+}
+
+// Opening/ending of an episode (saved by skip.js on the episode page): one small badge per
+// known song. Clicking it asks to mark it again next time the episode is played.
+const SKIP_NAMES = { op: ["OP", "Opening", "l'opening"], ed: ["ED", "Ending", "l'ending"] };
+
+async function skipBadges(box, slug, num) {
+  const key = `skip:${slug}:${num}`;
+  let ep = (await chrome.storage.local.get(key))[key];
+  if (!ep) return;
+  if (Array.isArray(ep)) ep = { mine: ep };
+  ep = { mine: [], known: [], redo: [], ...ep };
+
+  const clock = (s) => Math.floor(s / 60) + ":" + String(Math.round(s) % 60).padStart(2, "0");
+  box.replaceChildren(
+    ...["op", "ed"].map((type) => {
+      const seg = ep.known.find((s) => s.type === type) || ep.mine.find((s) => s.type === type);
+      const redo = ep.redo.includes(type);
+      if (!seg && !redo) return "";
+      const [short, name, the] = SKIP_NAMES[type];
+      const b = el("button", "skip-badge " + (redo ? "redo" : seg.source === "aniskip" ? "aniskip" : "mine"));
+      b.append(lucide(redo ? "rotate-ccw" : "check", 11, 2.5), short);
+      const where = seg ? ` (${clock(seg.start)} → ${clock(seg.end)})` : "";
+      const by = seg && seg.source === "aniskip" ? "trouvé sur AniSkip" : "enregistré par toi";
+      b.title = redo
+        ? `${name} à refaire : le lecteur te proposera de le marquer au prochain visionnage. Clique pour annuler.`
+        : `${name} ${by}${where}. Mal placé ? Clique pour le refaire au prochain visionnage.`;
+      b.addEventListener("click", async () => {
+        ep.redo = redo ? ep.redo.filter((t) => t !== type) : [...ep.redo, type];
+        await chrome.storage.local.set({ [key]: ep });
+        skipBadges(box, slug, num);
+      });
+      return b;
+    })
+  );
 }
 
 // ---- Screen 3: recap ----
@@ -296,6 +339,7 @@ async function showStats() {
   const animes = await VA.all();
   homeEl.hidden = true;
   detailEl.hidden = true;
+  achEl.hidden = true;
   statsEl.hidden = false;
   statsBody.replaceChildren(stats(animes), await syncInfo(animes));
   window.scrollTo(0, 0);
@@ -466,6 +510,144 @@ function duration(min) {
   if (h < 48) return h + " h" + (min % 60 ? " " + String(min % 60).padStart(2, "0") : "");
   return Math.round(h / 24) + " j";
 }
+
+// ---- Screen 4: achievements (definitions in achievements.js, coins in coins.js) ----
+
+const TIER_ORDER = ["bronze", "silver", "gold", "platinum", "legend"];
+
+async function showAchievements() {
+  const list = await ACH.progress(await VA.all());
+  homeEl.hidden = true;
+  detailEl.hidden = true;
+  statsEl.hidden = true;
+  achEl.hidden = false;
+
+  // Unlocked since the last visit: revealed with an animation, once.
+  const seenKey = "ach:seen";
+  const seen = (await chrome.storage.local.get(seenKey))[seenKey] || [];
+  const fresh = new Set(list.filter((a) => a.done && !seen.includes(a.id)).map((a) => a.id));
+  chrome.storage.local.set({ [seenKey]: list.filter((a) => a.done).map((a) => a.id) });
+  achDot(false);
+
+  const done = list.filter((a) => a.done).length;
+  const head = el("div", "ach-head");
+  const big = el("div", "ach-count");
+  big.append(lucide("trophy", 20), `${done} / ${list.length}`);
+  const track = el("div", "track");
+  const fill = el("div", "fill");
+  fill.style.width = (done / list.length) * 100 + "%";
+  track.append(fill);
+  const sub = el("div", "ach-sub");
+  sub.textContent = done === list.length
+    ? "Vitrine complète. Respect."
+    : "Marque les génériques des épisodes que tu regardes : ça les rend passables pour tout le monde sur AniSkip.";
+
+  // One small coin per tier with its count
+  const tiers = el("div", "ach-tiers");
+  TIER_ORDER.forEach((t) => {
+    const items = list.filter((a) => a.tier === t);
+    const chip = el("div", "tier-chip");
+    chip.append(coinEl({ tier: t, done: items.some((a) => a.done), emblem: "" }, 18));
+    const label = el("span");
+    label.textContent = `${TIERS[t]} ${items.filter((a) => a.done).length}/${items.length}`;
+    chip.append(label);
+    tiers.append(chip);
+  });
+  head.append(big, track, sub, tiers);
+
+  const byTier = (a, b) => TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier);
+  const groups = [
+    ["contrib", "Participation"],
+    ["watch", "Visionnage"],
+  ].flatMap(([g, title]) => {
+    const items = list.filter((a) => a.group === g).sort(byTier);
+    const h = section(title);
+    const count = el("span", "pill");
+    count.textContent = `${items.filter((a) => a.done).length} / ${items.length}`;
+    h.append(count);
+    const grid = el("div", "vitrine");
+    items.forEach((a, i) => grid.append(achCard(a, i, fresh.has(a.id))));
+    return [h, grid];
+  });
+
+  achBody.replaceChildren(head, ...groups);
+  window.scrollTo(0, 0);
+}
+
+function achCard(a, i, isFresh) {
+  const card = el("button", "trophy-card" + (a.done ? " unlocked" : "") + (isFresh ? " fresh" : ""));
+  card.append(coinEl(a, 70, (i % 3) * 0.9 + Math.floor(i / 3) * 0.4));
+  const name = el("div", "trophy-name");
+  name.textContent = a.name;
+  card.append(name);
+  if (a.done) {
+    const tier = el("div", "trophy-tier t-" + a.tier);
+    tier.textContent = TIERS[a.tier];
+    card.append(tier);
+  } else {
+    const row = el("div", "achv-progress");
+    const track = el("div", "track");
+    const fill = el("div", "fill");
+    fill.style.width = Math.min(a.value / a.goal, 1) * 100 + "%";
+    track.append(fill);
+    const n = el("span");
+    n.textContent = `${Math.min(a.value, a.goal)}/${a.goal}`;
+    row.append(track, n);
+    card.append(row);
+  }
+  if (isFresh) {
+    const ribbon = el("span", "fresh-ribbon");
+    ribbon.textContent = "Nouveau !";
+    card.append(ribbon);
+  }
+  card.addEventListener("click", () => achModal(a));
+  return card;
+}
+
+// Big spinning coin with the details
+function achModal(a) {
+  const overlay = el("div", "ach-modal");
+  const box = el("div", "ach-modal-box tier-bg-" + a.tier);
+  const coin = coinEl(a, 150);
+  coin.classList.add("showcase");
+  const tier = el("div", "trophy-tier t-" + a.tier);
+  tier.textContent = TIERS[a.tier];
+  const name = el("div", "ach-modal-name");
+  name.textContent = a.name;
+  const desc = el("div", "ach-modal-desc");
+  desc.textContent = a.desc;
+  box.append(coin, tier, name, desc);
+  if (!a.done) {
+    const row = el("div", "achv-progress");
+    const track = el("div", "track");
+    const fill = el("div", "fill");
+    fill.style.width = Math.min(a.value / a.goal, 1) * 100 + "%";
+    track.append(fill);
+    const n = el("span");
+    n.textContent = `${Math.min(a.value, a.goal)} / ${a.goal}`;
+    row.append(track, n);
+    box.append(row);
+  }
+  const close = el("button", "icon-btn ach-modal-close");
+  close.title = "Fermer";
+  close.append(lucide("x", 16));
+  box.append(close);
+  overlay.append(box);
+  const remove = () => overlay.remove();
+  overlay.addEventListener("click", (e) => e.target === overlay && remove());
+  close.addEventListener("click", remove);
+  document.body.append(overlay);
+}
+
+// Dot on the trophy button when something was unlocked since the last visit of the screen.
+async function achDot(check = true) {
+  const btn = document.getElementById("open-ach");
+  if (!check) return btn.classList.remove("has-new");
+  const list = await ACH.progress(await VA.all());
+  const seen = (await chrome.storage.local.get("ach:seen"))["ach:seen"] || [];
+  btn.classList.toggle("has-new", list.some((a) => a.done && !seen.includes(a.id)));
+}
+achDot();
 
 // ---- Backup: export / import all data as JSON ----
 
