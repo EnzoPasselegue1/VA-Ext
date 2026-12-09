@@ -13,6 +13,7 @@
         <img class="logo" src="icons/icon128.png" alt="">
         <h1>Mes animes</h1>
         <a class="site-link" href="https://voiranime.cx/" target="_blank" title="Ouvrir voiranime.cx">voiranime.cx<span data-icon="external-link" data-size="12"></span></a>
+        <button id="open-ach" class="icon-btn brand-btn" title="Succès"><span data-icon="trophy" data-size="17"></span></button>
         <button id="open-stats" class="icon-btn brand-btn" title="Récap"><span data-icon="chart-column" data-size="17"></span></button>
       </div>
       <div class="tabs">
@@ -52,8 +53,19 @@
     <main id="stats-body"></main>
   </section>
 
+  <!-- Screen 4: achievements -->
+  <section id="ach" hidden>
+    <header class="detail-bar">
+      <button id="ach-back" class="icon-btn" title="Retour"><span data-icon="arrow-left" data-size="18"></span></button>
+      <span>Succès</span>
+    </header>
+    <main id="ach-body"></main>
+  </section>
+
   <script src="icons.js"></script>
   <script src="storage.js"></script>
+  <script src="achievements.js"></script>
+  <script src="coins.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
