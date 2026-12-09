@@ -4,7 +4,8 @@
 //   or:              enamelled emblem in colour, shine and glow
 //   platine:         + twinkling sparkles
 //   légendaire:      + holographic face and orbiting particles
-// The look lives in popup.css (.coin, .tier-*).
+// The look lives in popup.css (.coin, .tier-*). A new, not yet revealed coin gets the class
+// "mystery": a "?" face that wobbles until clicked (reveal animation in popup.js).
 
 const TIERS = {
   bronze: "Bronze",
@@ -192,7 +193,7 @@ function coinEl(ach, size = 76, delay = 0) {
     <div class="coin-glow"></div>
     <div class="coin-spin">
       ${edges}
-      <div class="coin-face coin-front"><div class="coin-holo"></div><div class="coin-emblem">${svg(EMBLEMS[ach.emblem] || "")}</div></div>
+      <div class="coin-face coin-front"><div class="coin-holo"></div><div class="coin-emblem">${svg(EMBLEMS[ach.emblem] || "")}</div><div class="coin-q">?</div></div>
       <div class="coin-face coin-back"><div class="coin-holo"></div><div class="coin-mono">VA<small>${TIERS[ach.tier]}</small></div></div>
     </div>
     ${ach.tier === "platinum" || ach.tier === "legend" ? '<i class="spark s1"></i><i class="spark s2"></i><i class="spark s3"></i>' : ""}

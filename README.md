@@ -42,8 +42,13 @@ Le bouton 🏆 de la popup ouvre la **vitrine des succès** : une pièce par obj
 en 3D, avec un objet d'un anime culte (chapeau de paille, Dragon Ball, carnet noir…). Plus le
 rang est élevé, plus la pièce est travaillée : bronze et argent gravés, or émaillé, platine
 étincelant, légendaire holographique. Les pièces verrouillées montrent leur silhouette ; clique
-sur une pièce pour la voir en grand. Un point doré sur le bouton 🏆 signale un nouveau succès,
-et ceux débloqués en marquant un générique s'annoncent directement sur la vidéo.
+sur une pièce pour la voir en grand. Un nouveau succès arrive en **pièce mystère « ? »** qui
+vibre : clique dessus pour la révéler. La révélation dépend de la rareté, façon tirage : la
+lueur monte de couleur en couleur jusqu'au rang obtenu, et plus il est rare, plus la charge est
+longue et l'explosion spectaculaire (poussière pour le bronze… feux d'artifice et aurore pour
+la légendaire). Le bouton 🏆 s'agite
+tant qu'il reste des pièces à découvrir, et les succès débloqués en marquant un générique
+s'annoncent directement sur la vidéo.
 
 ## Mettre à jour
 

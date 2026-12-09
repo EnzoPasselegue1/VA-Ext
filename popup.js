@@ -512,8 +512,15 @@ function duration(min) {
 }
 
 // ---- Screen 4: achievements (definitions in achievements.js, coins in coins.js) ----
+//
+// A newly unlocked achievement first shows as a mystery coin ("?", wobbling, glowing) with
+// "Clique pour découvrir". Clicking it plays the reveal: the coin shakes harder and harder, a
+// flash, light rays, confetti, and the real coin spins in. Only then is it marked as seen
+// (chrome.storage.local "ach:seen").
 
 const TIER_ORDER = ["bronze", "silver", "gold", "platinum", "legend"];
+const SEEN_KEY = "ach:seen";
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 async function showAchievements() {
   const list = await ACH.progress(await VA.all());
@@ -522,27 +529,24 @@ async function showAchievements() {
   statsEl.hidden = true;
   achEl.hidden = false;
 
-  // Unlocked since the last visit: revealed with an animation, once.
-  const seenKey = "ach:seen";
-  const seen = (await chrome.storage.local.get(seenKey))[seenKey] || [];
+  const seen = (await chrome.storage.local.get(SEEN_KEY))[SEEN_KEY] || [];
   const fresh = new Set(list.filter((a) => a.done && !seen.includes(a.id)).map((a) => a.id));
-  chrome.storage.local.set({ [seenKey]: list.filter((a) => a.done).map((a) => a.id) });
-  achDot(false);
 
   const done = list.filter((a) => a.done).length;
   const head = el("div", "ach-head");
   const big = el("div", "ach-count");
-  big.append(lucide("trophy", 20), `${done} / ${list.length}`);
+  const num = el("span");
+  big.append(lucide("trophy", 20), num, ` / ${list.length}`);
+  countUp(num, done);
   const track = el("div", "track");
   const fill = el("div", "fill");
-  fill.style.width = (done / list.length) * 100 + "%";
   track.append(fill);
+  requestAnimationFrame(() => requestAnimationFrame(() => (fill.style.width = (done / list.length) * 100 + "%")));
   const sub = el("div", "ach-sub");
   sub.textContent = done === list.length
     ? "Vitrine complète. Respect."
     : "Marque les génériques des épisodes que tu regardes : ça les rend passables pour tout le monde sur AniSkip.";
 
-  // One small coin per tier with its count
   const tiers = el("div", "ach-tiers");
   TIER_ORDER.forEach((t) => {
     const items = list.filter((a) => a.tier === t);
@@ -555,7 +559,25 @@ async function showAchievements() {
   });
   head.append(big, track, sub, tiers);
 
+  // "N nouvelles pièces à découvrir" banner: opens the first one
+  const banner = el("button", "new-banner");
+  const renderBanner = () => {
+    const n = [...fresh].length;
+    banner.hidden = !n;
+    banner.replaceChildren(
+      lucide("sparkles", 16),
+      n > 1 ? `${n} nouvelles pièces à découvrir !` : "Une nouvelle pièce à découvrir !",
+      lucide("chevron-right", 16)
+    );
+  };
+  renderBanner();
+  banner.addEventListener("click", () => {
+    const first = achBody.querySelector(".trophy-card.mystery-card");
+    if (first) first.click();
+  });
+
   const byTier = (a, b) => TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier);
+  let n = 0;
   const groups = [
     ["contrib", "Participation"],
     ["watch", "Visionnage"],
@@ -566,48 +588,100 @@ async function showAchievements() {
     count.textContent = `${items.filter((a) => a.done).length} / ${items.length}`;
     h.append(count);
     const grid = el("div", "vitrine");
-    items.forEach((a, i) => grid.append(achCard(a, i, fresh.has(a.id))));
+    items.forEach((a, i) => {
+      const order = n++;
+      const make = (isFresh) => {
+        const card = achCard(a, i, order, isFresh);
+        if (isFresh)
+          card.onclick = () =>
+            revealCoin(a, async () => {
+              fresh.delete(a.id);
+              const now = (await chrome.storage.local.get(SEEN_KEY))[SEEN_KEY] || [];
+              await chrome.storage.local.set({ [SEEN_KEY]: [...new Set([...now, a.id])] });
+              const plain = make(false);
+              plain.classList.add("just-revealed");
+              card.replaceWith(plain);
+              renderBanner();
+              achDot();
+            });
+        return card;
+      };
+      grid.append(make(fresh.has(a.id)));
+    });
     return [h, grid];
   });
 
-  achBody.replaceChildren(head, ...groups);
+  achBody.replaceChildren(head, banner, ...groups);
   window.scrollTo(0, 0);
 }
 
-function achCard(a, i, isFresh) {
-  const card = el("button", "trophy-card" + (a.done ? " unlocked" : "") + (isFresh ? " fresh" : ""));
-  card.append(coinEl(a, 70, (i % 3) * 0.9 + Math.floor(i / 3) * 0.4));
+function achCard(a, i, order, isFresh) {
+  const card = el("button", "trophy-card" + (a.done ? " unlocked" : "") + (isFresh ? " mystery-card" : ""));
+  card.style.setProperty("--i", order);
+  const coin = coinEl(a, 70, (i % 3) * 0.9 + Math.floor(i / 3) * 0.4);
+  if (isFresh) coin.classList.add("mystery");
+  card.append(coin);
   const name = el("div", "trophy-name");
-  name.textContent = a.name;
+  name.textContent = isFresh ? "Nouvelle pièce\u00a0!" : a.name;
   card.append(name);
-  if (a.done) {
+  if (isFresh) {
+    const hint = el("div", "tap-hint");
+    hint.append(lucide("sparkles", 11), "Clique pour découvrir");
+    card.append(hint);
+  } else if (a.done) {
     const tier = el("div", "trophy-tier t-" + a.tier);
     tier.textContent = TIERS[a.tier];
     card.append(tier);
   } else {
-    const row = el("div", "achv-progress");
-    const track = el("div", "track");
-    const fill = el("div", "fill");
-    fill.style.width = Math.min(a.value / a.goal, 1) * 100 + "%";
-    track.append(fill);
-    const n = el("span");
-    n.textContent = `${Math.min(a.value, a.goal)}/${a.goal}`;
-    row.append(track, n);
-    card.append(row);
+    card.append(progressRow(a));
   }
-  if (isFresh) {
-    const ribbon = el("span", "fresh-ribbon");
-    ribbon.textContent = "Nouveau !";
-    card.append(ribbon);
-  }
-  card.addEventListener("click", () => achModal(a));
+  if (!isFresh) card.onclick = () => achModal(a);
+  tilt(card);
   return card;
+}
+
+function progressRow(a, sep = "/") {
+  const row = el("div", "achv-progress");
+  const track = el("div", "track");
+  const fill = el("div", "fill");
+  fill.style.width = Math.min(a.value / a.goal, 1) * 100 + "%";
+  track.append(fill);
+  const n = el("span");
+  n.textContent = `${Math.min(a.value, a.goal)}${sep}${a.goal}`;
+  row.append(track, n);
+  return row;
+}
+
+// The card leans toward the mouse.
+function tilt(card) {
+  if (REDUCED) return;
+  card.addEventListener("mousemove", (e) => {
+    const r = card.getBoundingClientRect();
+    card.style.setProperty("--ry", ((e.clientX - r.left) / r.width - 0.5) * 18 + "deg");
+    card.style.setProperty("--rx", -((e.clientY - r.top) / r.height - 0.5) * 18 + "deg");
+  });
+  card.addEventListener("mouseleave", () => {
+    card.style.removeProperty("--rx");
+    card.style.removeProperty("--ry");
+  });
+}
+
+function countUp(node, target) {
+  if (REDUCED || !target) return (node.textContent = target);
+  const t0 = performance.now();
+  const step = (t) => {
+    const k = Math.min((t - t0) / 900, 1);
+    node.textContent = Math.round(target * (1 - Math.pow(1 - k, 3)));
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 // Big spinning coin with the details
 function achModal(a) {
   const overlay = el("div", "ach-modal");
-  const box = el("div", "ach-modal-box tier-bg-" + a.tier);
+  const box = el("div", "ach-modal-box tier-bg-" + a.tier + (a.done ? " has-rays" : ""));
+  const rays = el("div", "rays");
   const coin = coinEl(a, 150);
   coin.classList.add("showcase");
   const tier = el("div", "trophy-tier t-" + a.tier);
@@ -616,18 +690,8 @@ function achModal(a) {
   name.textContent = a.name;
   const desc = el("div", "ach-modal-desc");
   desc.textContent = a.desc;
-  box.append(coin, tier, name, desc);
-  if (!a.done) {
-    const row = el("div", "achv-progress");
-    const track = el("div", "track");
-    const fill = el("div", "fill");
-    fill.style.width = Math.min(a.value / a.goal, 1) * 100 + "%";
-    track.append(fill);
-    const n = el("span");
-    n.textContent = `${Math.min(a.value, a.goal)} / ${a.goal}`;
-    row.append(track, n);
-    box.append(row);
-  }
+  box.append(rays, coin, tier, name, desc);
+  if (!a.done) box.append(progressRow(a, " / "));
   const close = el("button", "icon-btn ach-modal-close");
   close.title = "Fermer";
   close.append(lucide("x", 16));
@@ -639,13 +703,204 @@ function achModal(a) {
   document.body.append(overlay);
 }
 
-// Dot on the trophy button when something was unlocked since the last visit of the screen.
-async function achDot(check = true) {
+// Reveal of a new coin, staged like a gacha pull: the higher the rarity, the longer the build-up
+// and the bigger the show. While charging, the aura climbs through the tier colours
+// (white → copper → silver → gold → ice → rainbow) and stops on the coin's tier.
+//   bronze    short shake, puff of dust, one turn
+//   silver    + flash, slow rays, burst of stars, two turns
+//   gold      + light motes sucked into the coin, shockwave, screen shake, raining coins, three turns
+//   platinum  + spotlight from above, double shockwave, ice shards, four turns
+//   legend    + blackout and heartbeat, light leaking out of the coin, triple shockwave, fireworks,
+//             aurora, rainbow title letter by letter, six turns
+const REVEAL = {
+  bronze: { charge: 800, spins: 1, spin: 1.1, title: "Pièce de bronze" },
+  silver: { charge: 1300, spins: 2, spin: 1.4, title: "Pièce d'argent !" },
+  gold: { charge: 1900, spins: 3, spin: 1.7, title: "Pièce en or !" },
+  platinum: { charge: 2600, spins: 4, spin: 2, title: "Platine !!" },
+  legend: { charge: 3600, spins: 6, spin: 2.6, title: "LÉGENDAIRE" },
+};
+
+function revealCoin(a, onSeen) {
+  const cfg = REVEAL[a.tier] || REVEAL.bronze;
+  const rank = TIER_ORDER.indexOf(a.tier); // 0..4
+  const overlay = el("div", `reveal tier-bg-${a.tier} r-${a.tier}`);
+  overlay.style.setProperty("--charge", (REDUCED ? 0 : cfg.charge) + "ms");
+  overlay.style.setProperty("--spins", cfg.spins);
+  overlay.style.setProperty("--spin", cfg.spin + "s");
+
+  const title = el("div", "reveal-title");
+  title.textContent = "Nouvelle pièce !";
+  const stage = el("div", "reveal-stage");
+  const fx = el("div", "fx"); // everything behind the coin
+  const aura = el("div", "charge-aura");
+  const rays = el("div", "rays");
+  const leak = el("div", "rays leak");
+  const coin = coinEl(a, 160);
+  coin.classList.add("mystery");
+  const burst = el("div", "burst");
+  fx.append(aura, rays, leak);
+  stage.append(fx, coin, burst);
+
+  const text = el("div", "reveal-text");
+  const tier = el("div", "trophy-tier t-" + a.tier);
+  tier.textContent = TIERS[a.tier];
+  const name = el("div", "ach-modal-name");
+  name.textContent = a.name;
+  const desc = el("div", "ach-modal-desc");
+  desc.textContent = a.desc;
+  const ok = el("button", "btn primary reveal-ok");
+  ok.append(lucide("check", 14), "Génial !");
+  text.append(tier, name, desc, ok);
+
+  const tapHint = el("div", "tap-hint big");
+  tapHint.append(lucide("sparkles", 13), "Clique sur la pièce !");
+  const spot = el("div", "spotlight");
+  const aurora = el("div", "aurora");
+  overlay.append(aurora, spot, title, stage, tapHint, text);
+  document.body.append(overlay);
+
+  let state = "waiting";
+  const open = () => {
+    if (state !== "waiting") return;
+    state = "opening";
+    tapHint.remove();
+    overlay.classList.add("charging");
+    if (rank >= 2 && !REDUCED) motes(fx, cfg.charge, rank);
+    setTimeout(burstOut, REDUCED ? 0 : cfg.charge);
+  };
+
+  const burstOut = () => {
+    overlay.classList.remove("charging");
+    overlay.classList.add("revealed");
+    const flash = el("div", "flash");
+    overlay.append(flash);
+    setTimeout(() => flash.remove(), 1500);
+    coin.classList.remove("mystery");
+    coin.classList.add("revealing");
+    title.replaceChildren(...titleLetters(cfg.title, a.tier === "legend"));
+    if (!REDUCED) {
+      if (rank >= 1) shockwaves(stage, rank - 1); // 0, 1, 2 or 3 rings
+      particles(burst, a.tier);
+      if (a.tier === "gold") coinRain(overlay);
+      if (a.tier === "legend") [350, 800, 1300, 1900].forEach((d) => setTimeout(() => firework(overlay), d));
+    }
+    setTimeout(() => {
+      coin.classList.remove("revealing");
+      coin.classList.add("showcase");
+    }, cfg.spin * 1000);
+    state = "open";
+    onSeen();
+  };
+
+  coin.addEventListener("click", open);
+  overlay.addEventListener("click", (e) => {
+    if (state === "waiting") return open();
+    if (state === "open" && (e.target === overlay || ok.contains(e.target))) overlay.remove();
+  });
+}
+
+// Title, letter by letter for the legend (each letter pops in turn).
+function titleLetters(text, perLetter) {
+  if (!perLetter) {
+    const t = el("span", "title-pop");
+    t.textContent = text;
+    return [t];
+  }
+  return [...`✦ ${text} ✦`].map((ch, i) => {
+    const l = el("span", "letter");
+    l.textContent = ch === " " ? " " : ch;
+    l.style.setProperty("--i", i);
+    return l;
+  });
+}
+
+// Light motes sucked into the coin during the build-up (gold and up).
+function motes(box, duration, rank) {
+  const count = [0, 0, 14, 22, 34][rank];
+  const colors = ["#fde68a", "#fff", "#bae6fd", "#f0abfc"];
+  for (let i = 0; i < count; i++) {
+    const m = el("i", "mote");
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 130 + Math.random() * 70;
+    m.style.setProperty("--x", Math.cos(angle) * dist + "px");
+    m.style.setProperty("--y", Math.sin(angle) * dist + "px");
+    m.style.setProperty("--c", colors[i % (rank + 1 > 4 ? 4 : rank)]);
+    m.style.setProperty("--d", (Math.random() * duration * 0.7).toFixed(0) + "ms");
+    m.style.setProperty("--t", (500 + Math.random() * 500).toFixed(0) + "ms");
+    box.append(m);
+  }
+  setTimeout(() => box.querySelectorAll(".mote").forEach((m) => m.remove()), duration + 200);
+}
+
+function shockwaves(stage, n) {
+  for (let i = 0; i < n; i++) {
+    const r = el("div", "shock");
+    r.style.animationDelay = i * 0.22 + "s";
+    stage.append(r);
+    setTimeout(() => r.remove(), 1600 + i * 220);
+  }
+}
+
+// The burst itself: a different material per tier.
+const PARTICLES = {
+  bronze: { count: 16, kind: "dust", dist: [40, 90], colors: ["#c27a43", "#8a4b22", "#f8cfa6", "#a16207"] },
+  silver: { count: 26, kind: "star", dist: [70, 150], colors: ["#ffffff", "#e2e8f0", "#cbd5e1", "#bfdbfe"] },
+  gold: { count: 48, kind: "confetti", dist: [90, 200], colors: ["#fde047", "#facc15", "#f97316", "#fff7d6"] },
+  platinum: { count: 56, kind: "shard", dist: [100, 220], colors: ["#e0f2fe", "#93c5fd", "#ffffff", "#c4b5fd"] },
+  legend: { count: 90, kind: "confetti", dist: [110, 260], colors: ["#f472b6", "#a78bfa", "#60a5fa", "#34d399", "#facc15", "#fb923c"] },
+};
+
+function particles(box, tier, at = null) {
+  const p = PARTICLES[tier] || PARTICLES.gold;
+  const count = at ? 28 : p.count; // fireworks: smaller bursts
+  for (let i = 0; i < count; i++) {
+    const kind = p.kind === "confetti" && i % 3 === 0 ? "round" : p.kind;
+    const c = el("i", "confetto " + kind);
+    const angle = Math.random() * Math.PI * 2;
+    const dist = p.dist[0] + Math.random() * (p.dist[1] - p.dist[0]);
+    c.style.setProperty("--x", Math.cos(angle) * dist + "px");
+    c.style.setProperty("--y", Math.sin(angle) * dist - (kind === "dust" ? 10 : 40) + "px");
+    c.style.setProperty("--r", (Math.random() * 720 - 360).toFixed(0) + "deg");
+    c.style.setProperty("--c", p.colors[i % p.colors.length]);
+    c.style.setProperty("--t", (0.9 + Math.random() * 0.9).toFixed(2) + "s");
+    if (at) c.style.setProperty("--g", "30px");
+    box.append(c);
+  }
+  setTimeout(() => box.replaceChildren(), 2200);
+}
+
+// Gold: little coins falling from the top.
+function coinRain(overlay) {
+  const rain = el("div", "coin-rain");
+  for (let i = 0; i < 22; i++) {
+    const c = el("i");
+    c.style.left = Math.random() * 100 + "%";
+    c.style.setProperty("--d", (Math.random() * 0.9).toFixed(2) + "s");
+    c.style.setProperty("--t", (1.2 + Math.random() * 0.8).toFixed(2) + "s");
+    rain.append(c);
+  }
+  overlay.append(rain);
+  setTimeout(() => rain.remove(), 3200);
+}
+
+// Legend: fireworks bursting around.
+function firework(overlay) {
+  const box = el("div", "burst firework");
+  box.style.left = 15 + Math.random() * 70 + "%";
+  box.style.top = 12 + Math.random() * 45 + "%";
+  overlay.append(box);
+  particles(box, "legend", true);
+  setTimeout(() => box.remove(), 2300);
+}
+
+// Dot (and wiggle) on the trophy button when there is a coin to discover.
+async function achDot() {
   const btn = document.getElementById("open-ach");
-  if (!check) return btn.classList.remove("has-new");
   const list = await ACH.progress(await VA.all());
-  const seen = (await chrome.storage.local.get("ach:seen"))["ach:seen"] || [];
-  btn.classList.toggle("has-new", list.some((a) => a.done && !seen.includes(a.id)));
+  const seen = (await chrome.storage.local.get(SEEN_KEY))[SEEN_KEY] || [];
+  const n = list.filter((a) => a.done && !seen.includes(a.id)).length;
+  btn.classList.toggle("has-new", n > 0);
+  btn.title = n ? `Succès : ${n} nouvelle${n > 1 ? "s" : ""} pièce${n > 1 ? "s" : ""} à découvrir !` : "Succès";
 }
 achDot();
 
