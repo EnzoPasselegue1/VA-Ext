@@ -1067,6 +1067,17 @@ document.getElementById("export").addEventListener("click", async () => {
   URL.revokeObjectURL(a.href);
 });
 
+// DNS help: voiranime blocked by the internet provider → Cloudflare secure DNS in the browser
+document.getElementById("dns-help").addEventListener("click", () => {
+  const box = document.getElementById("dns-box");
+  box.hidden = !box.hidden;
+  if (!box.hidden) box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+});
+document.getElementById("dns-open").addEventListener("click", () => {
+  // chrome:// also opens the settings in Edge, Brave and Opera
+  chrome.tabs.create({ url: "chrome://settings/security" });
+});
+
 document.getElementById("import").addEventListener("change", async (e) => {
   const file = e.target.files[0];
   if (!file) return;

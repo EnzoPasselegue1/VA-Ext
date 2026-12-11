@@ -358,6 +358,17 @@ footer {
 }
 .ghost:hover { background: var(--glass-hover); color: var(--accent-text); }
 
+/* DNS help (footer button) */
+.dns-box {
+  margin: 0 14px 10px; padding: 12px 14px; border-radius: 14px; font-size: 12px; line-height: 1.45;
+  background: var(--glass); border: 1px solid var(--glass-border);
+}
+.dns-title { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-weight: 700; font-size: 13px; color: var(--accent-text); }
+.dns-box p { margin: 0 0 6px; }
+.dns-box ol { margin: 0 0 6px; padding-left: 18px; }
+.dns-note { color: var(--muted); font-size: 11.5px; }
+.dns-box .ghost { margin-top: 2px; border: 1px solid var(--glass-border); }
+
 /* Google Drive sync (footer, left) */
 .cloud { margin-right: auto; display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
 .cloud .ghost { padding: 6px 10px; white-space: nowrap; }

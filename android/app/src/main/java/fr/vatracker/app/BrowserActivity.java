@@ -2,6 +2,7 @@ package fr.vatracker.app;
 
 import android.app.Activity;
 import android.content.pm.ActivityInfo;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -11,6 +12,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -19,6 +21,8 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
+
+import androidx.webkit.WebViewCompat;
 
 /**
  * voiranime in the app, with the extension's scripts (progress, skip button, marking).
@@ -48,7 +52,23 @@ public class BrowserActivity extends Activity {
         web.getSettings().setJavaScriptCanOpenWindowsAutomatically(false);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true); // players in iframes
 
+        // Screen kept on while a video plays: the players (Web.playerScript) post { vaWake } to
+        // the voiranime page, which passes it on here.
+        WebViewCompat.addWebMessageListener(web, "VAWake", Web.VOIRANIME_ORIGINS,
+                (view, message, origin, isMainFrame, reply) -> {
+                    if (isMainFrame) runOnUiThread(() -> keepScreenOn("true".equals(message.getData())));
+                });
+        WebViewCompat.addDocumentStartJavaScript(web,
+                "if (window.top === window && typeof VAWake !== 'undefined') window.addEventListener('message', (e) => {"
+                        + " if (e.data && typeof e.data.vaWake === 'boolean') VAWake.postMessage(String(e.data.vaWake)); });",
+                Web.VOIRANIME_ORIGINS);
+
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageStarted(WebView v, String url, Bitmap favicon) {
+                keepScreenOn(false); // new page: no video playing yet
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
                 if (!req.isForMainFrame()) return false; // players' own navigation
@@ -94,6 +114,11 @@ public class BrowserActivity extends Activity {
         if (now - lastBlockedToast < 4000) return;
         lastBlockedToast = now;
         Toast.makeText(this, "Pub bloquée", Toast.LENGTH_SHORT).show();
+    }
+
+    private void keepScreenOn(boolean on) {
+        if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     // ---- Full screen video ----
