@@ -220,6 +220,7 @@ const VASkip = {
       .replace(/(\d+)(st|nd|rd|th)\b/g, "$1")
       .split(/[^a-z0-9]+/)
       .filter((w) => w && !["season", "saison", "the"].includes(w))
+      .map((w) => ({ ii: "2", iii: "3", iv: "4", vi: "6" })[w] || w) // "Season II" == "Season 2"
       .join(" ");
   },
 };

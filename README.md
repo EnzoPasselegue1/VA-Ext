@@ -2,18 +2,87 @@
 
 Extension Chrome perso qui garde le fil des épisodes d'anime regardés sur voiranime.cx.
 
-## Installer sur un PC
+## Installer l'extension (pas à pas)
+
+Marche sur **Google Chrome** et les navigateurs basés sur Chrome (Edge, Brave, Opera, Vivaldi),
+sur ordinateur. Pas sur téléphone : Chrome Android n'accepte pas les extensions.
+
+L'extension n'est pas sur le Chrome Web Store : on l'installe à partir de ses fichiers, en
+« mode développeur ». C'est sans risque et ça prend 2 minutes.
+
+### Étape 1 : récupérer les fichiers
+
+**Option A, sans rien installer (le plus simple)**
+
+1. En haut de cette page GitHub, cliquer sur le bouton vert **Code**, puis
+   **Download ZIP**.
+2. Ouvrir le dossier des téléchargements et **extraire** le fichier `VA-Ext-main.zip`
+   (clic droit → *Extraire tout…* sous Windows, double-clic sur Mac).
+3. Déplacer le dossier obtenu à un endroit où il restera, par exemple
+   `Documents/VA-Ext`.
+   ⚠️ Ne pas le supprimer ensuite : Chrome lit l'extension directement dans ce dossier.
+
+**Option B, avec git** (plus pratique pour les mises à jour)
 
 ```bash
-git clone git@github.com:EnzoPasselegue1/VA-Ext.git
+git clone https://github.com/EnzoPasselegue1/VA-Ext.git
 ```
 
-1. Ouvrir `chrome://extensions`
-2. Activer le **Mode développeur** (en haut à droite)
-3. **Charger l'extension non empaquetée** → choisir le dossier `VA-Ext`
+### Étape 2 : ouvrir la page des extensions
 
-La progression se synchronise entre les PC via le compte Google
-(Chrome connecté + synchronisation des **Extensions** activée).
+Dans la barre d'adresse de Chrome, taper `chrome://extensions` puis Entrée.
+(Edge : `edge://extensions`, Brave : `brave://extensions`, Opera : `opera://extensions`.)
+
+### Étape 3 : activer le mode développeur
+
+En haut à droite de la page, activer l'interrupteur **Mode développeur**. Une barre de
+boutons apparaît en haut à gauche. Sous Edge, l'interrupteur est dans le menu de gauche.
+
+### Étape 4 : charger l'extension
+
+1. Cliquer sur **Charger l'extension non empaquetée**.
+2. Choisir le dossier de l'extension, **celui qui contient le fichier `manifest.json`**, puis
+   **Sélectionner le dossier**.
+   Avec le ZIP, il y a parfois un dossier dans le dossier (`VA-Ext-main/VA-Ext-main`) : il
+   faut prendre le second, celui où on voit `manifest.json`.
+3. La carte **VA Tracker** apparaît dans la liste : c'est installé.
+
+### Étape 5 : épingler l'icône
+
+Cliquer sur l'icône 🧩 (puzzle) à droite de la barre d'adresse, puis sur l'épingle 📌 à côté
+de **VA Tracker**. L'icône reste visible dans la barre : un clic ouvre la liste de tes animes.
+
+### Étape 6 : c'est parti
+
+1. Aller sur [voiranime.cx](https://voiranime.cx) et lancer un épisode : il est ajouté tout
+   seul à la liste.
+2. Pour être prévenu des sorties, s'abonner à des séries avec la 🔔 dans l'onglet
+   **Calendrier**. Si aucune notification n'arrive, vérifier que les notifications de Chrome
+   sont autorisées dans les réglages du système (Windows : Paramètres → Notifications).
+
+**Sur plusieurs PC** : la progression, les abonnements et les succès se synchronisent via le
+compte Google, si Chrome est connecté et que la synchronisation des **Extensions** est activée
+(Paramètres → Vous et Google → Synchronisation). Il faut installer l'extension sur chaque PC.
+
+### Pourquoi ces autorisations ?
+
+À l'installation, Chrome indique que l'extension peut accéder aux données des sites :
+- **voiranime.cx** : pour suivre les épisodes et vérifier les sorties en VOSTFR ;
+- **tous les sites** : les lecteurs vidéo de voiranime changent souvent d'adresse. L'extension
+  ne s'active que dans les lecteurs intégrés à voiranime.cx, et ne lit rien ailleurs.
+
+Aucun compte n'est demandé, rien n'est envoyé ailleurs que vers AniList, AniSkip et voiranime.
+
+### Ça ne marche pas ?
+
+- **« Le fichier manifeste est manquant ou illisible »** : le mauvais dossier a été choisi.
+  Reprendre l'étape 4 en choisissant celui qui contient `manifest.json`.
+- **L'extension a disparu ou affiche une erreur** : le dossier a été déplacé ou supprimé.
+  Le remettre en place (ou le recharger depuis son nouvel endroit), puis cliquer sur ↻.
+- **Rien ne se passe sur voiranime** : recharger la page de l'épisode (F5) après
+  l'installation.
+- **Message « Désactiver les extensions en mode développeur »** au démarrage de Chrome :
+  normal pour une extension installée ainsi, cliquer sur la croix (ne pas désactiver).
 
 ## Passer l'opening / l'ending
 
@@ -36,6 +105,24 @@ est partagé.
 Les lecteurs vidéo changent souvent de domaine : l'extension demande donc l'accès à tous les
 sites, mais ne s'active que dans les lecteurs intégrés à voiranime.cx.
 
+## Calendrier des sorties
+
+L'onglet **Calendrier** de la popup (données [AniList](https://anilist.co)) :
+- **À la une** : les nouvelles séries et nouvelles saisons qui démarrent cette semaine, puis
+  celles des semaines suivantes ;
+- **Mes sorties** : le planning de la semaine des séries suivies, jour par jour (‹ › pour
+  changer de semaine) ;
+- **Mes abonnements** : le prochain épisode de chaque série, et une recherche pour en ajouter.
+
+On s'abonne avec la 🔔 (sur les affiches, dans la recherche, ou sur la fiche d'un anime en
+cours de diffusion). Les abonnements sont synchronisés entre les PC.
+
+**Et en France ?** Les heures d'AniList sont celles du Japon. Après chaque diffusion,
+l'extension surveille la série sur voiranime : dès que l'épisode y est, notification
+« Disponible en VOSTFR » et l'épisode passe en vert dans le calendrier. Elle retient le délai
+habituel de chaque série pour afficher l'heure de VOSTFR estimée (« VOSTFR ~18:40 »). Les
+plateformes légales connues (Crunchyroll, ADN, Netflix…) sont indiquées pour chaque série.
+
 ## Succès
 
 Le bouton 🏆 de la popup ouvre la **vitrine des succès** : une pièce par objectif, qui tourne
@@ -52,8 +139,13 @@ s'annoncent directement sur la vidéo.
 
 ## Mettre à jour
 
-```bash
-cd VA-Ext && git pull
-```
+- **Installée avec le ZIP** : retélécharger le ZIP (étape 1), remplacer le contenu du dossier
+  par les nouveaux fichiers (au même endroit), puis cliquer sur ↻ de VA Tracker dans
+  `chrome://extensions`. Les données sont conservées.
+- **Installée avec git** :
 
-Puis cliquer sur ↻ de VA Tracker dans `chrome://extensions`.
+  ```bash
+  cd VA-Ext && git pull
+  ```
+
+  Puis cliquer sur ↻ de VA Tracker dans `chrome://extensions`.
