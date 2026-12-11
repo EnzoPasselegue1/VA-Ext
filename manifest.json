@@ -1,12 +1,29 @@
 {
   "manifest_version": 3,
   "name": "VA Tracker",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwLqzAdaEc+mospRrs49zqcMVtWJd6ASq8/+6POUdkuunxEOwwcXXzQk85oucMvB5gdaM70SclxQou5EHhzNkrTUYw8xhThEv6cO5sL7tTj9oPpN+uC0KksJNMGTIFLUUsjtivSw3gthEt48VOMox4kgnYJH7OkwJ2Jn8qVCDUbKNm0jn/MLoWMxyzEzfxh92zkpNye9Pg44hWeAWYzhoePb6lorggdTeKRFu0eik+j+vyGhmfeZRvO+0KeQLzh7/TaN5s6RERNTMaFIT0l+5QnD8qwgeoXL/I0vj1KzbeA4Jv09Xa7JORWKzv9Q1qXoowddcbUqzSHlMsmqGLwfLiQIDAQAB",
   "description": "Garde le fil des épisodes d'anime regardés sur voiranime.cx",
-  "permissions": ["storage", "alarms", "notifications"],
-  "background": { "service_worker": "background.js" },
-  "host_permissions": ["https://voiranime.cx/*"],
+  "permissions": [
+    "storage",
+    "alarms",
+    "notifications",
+    "identity"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "host_permissions": [
+    "https://voiranime.cx/*",
+    "https://www.googleapis.com/*",
+    "https://oauth2.googleapis.com/*"
+  ],
+  "oauth2": {
+    "client_id": "708032109282-8gee6u54l0g32tsraji6v4cudsjv03u7.apps.googleusercontent.com",
+    "scopes": [
+      "https://www.googleapis.com/auth/drive.appdata"
+    ]
+  },
   "action": {
     "default_popup": "popup.html",
     "default_icon": {
@@ -22,14 +39,28 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://voiranime.cx/anime/*", "https://*.voiranime.cx/anime/*"],
-      "js": ["icons.js", "storage.js", "achievements.js", "skip.js", "content.js"],
+      "matches": [
+        "https://voiranime.cx/anime/*",
+        "https://*.voiranime.cx/anime/*"
+      ],
+      "js": [
+        "icons.js",
+        "storage.js",
+        "achievements.js",
+        "skip.js",
+        "content.js"
+      ],
       "run_at": "document_idle"
     },
     {
-      "matches": ["<all_urls>"],
+      "matches": [
+        "<all_urls>"
+      ],
       "all_frames": true,
-      "js": ["icons.js", "player.js"],
+      "js": [
+        "icons.js",
+        "player.js"
+      ],
       "run_at": "document_idle"
     }
   ]

@@ -358,6 +358,15 @@ footer {
 }
 .ghost:hover { background: var(--glass-hover); color: var(--accent-text); }
 
+/* Google Drive sync (footer, left) */
+.cloud { margin-right: auto; display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
+.cloud .ghost { padding: 6px 10px; white-space: nowrap; }
+.cloud .ghost.on { color: #86efac; }
+.cloud .ghost.err { color: #fca5a5; }
+.cloud .ghost.busy svg { animation: spin 1s linear infinite; }
+.cloud .out { padding: 6px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
 /* Scrollbar */
 ::-webkit-scrollbar { width: 8px; }
 ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.15); border-radius: 999px; }

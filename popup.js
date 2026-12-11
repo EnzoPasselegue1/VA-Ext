@@ -913,10 +913,105 @@ async function achDot() {
 }
 achDot();
 
+// ---- Google Drive sync (cloud.js, run by background.js) ----
+
+const cloudBox = document.getElementById("cloud");
+
+async function cloudAsk(va) {
+  return chrome.runtime.sendMessage({ va });
+}
+
+function renderCloud(st, busy = false) {
+  const b = el("button", "ghost");
+  const label = el("span");
+  if (busy) {
+    b.classList.add("busy");
+    b.append(lucide("refresh-cw", 14));
+    label.textContent = "Synchro…";
+  } else if (!st.on) {
+    b.append(lucide("cloud", 14));
+    label.textContent = "Google Drive";
+    b.title = "Synchroniser avec ton compte Google (autres PC, appli Android)";
+  } else if (st.error === "auth") {
+    b.classList.add("err");
+    b.append(lucide("cloud-off", 14));
+    label.textContent = "Reconnecter";
+    b.title = "La connexion à Google a expiré : clique pour te reconnecter";
+  } else if (st.error) {
+    b.classList.add("err");
+    b.append(lucide("cloud-off", 14));
+    label.textContent = "Hors ligne";
+    b.title = "Synchro impossible pour l'instant : clique pour réessayer";
+  } else {
+    b.classList.add("on");
+    b.append(lucide("cloud-check", 14));
+    label.textContent = st.at ? syncAgo(st.at) : "Synchronisé";
+    b.title = "Synchronisé avec Google Drive : clique pour synchroniser maintenant";
+  }
+  b.append(label);
+  b.disabled = busy;
+  b.addEventListener("click", () => cloudRun(!st.on || st.error === "auth" ? "connect" : "sync"));
+  cloudBox.replaceChildren(b);
+  if (st.on && !busy) {
+    const out = el("button", "ghost out");
+    out.title = "Déconnecter Google Drive";
+    out.append(lucide("log-out", 13));
+    out.addEventListener("click", async () => {
+      if (!confirm("Arrêter la synchro avec Google Drive sur ce PC ? Tes données restent sur ce PC et sur Drive.")) return;
+      renderCloud(await cloudAsk("disconnect"));
+    });
+    cloudBox.append(out);
+  }
+}
+
+function syncAgo(at) {
+  const min = Math.round((Date.now() - at) / 60000);
+  if (min < 1) return "À l'instant";
+  if (min < 60) return `Il y a ${min} min`;
+  if (min < 1440) return `Il y a ${Math.round(min / 60)} h`;
+  return `Il y a ${Math.round(min / 1440)} j`;
+}
+
+async function cloudRun(va) {
+  const before = await syncSnapshot();
+  renderCloud({}, true);
+  const st = await cloudAsk(va).catch((e) => ({ on: true, error: "network", msg: String(e) }));
+  if (st && st.error && typeof st.error === "string" && !["auth", "network"].includes(st.error)) {
+    // connect() failed: consent window closed, or the Google project refused the account
+    alert("Connexion à Google impossible : " + st.error);
+  }
+  renderCloud(st && "on" in st ? st : await cloudState());
+  // Something came from Drive: redraw (the calendar redraws itself on its own)
+  if (before !== (await syncSnapshot()) && tab !== "calendar") renderHome();
+}
+
+async function cloudState() {
+  return (await chrome.storage.local.get("cloud:state"))["cloud:state"] || { on: false };
+}
+
+async function syncSnapshot() {
+  return JSON.stringify(await chrome.storage.sync.get(null));
+}
+
+// On opening: show the state, and sync in the background if connected
+cloudState().then((st) => {
+  renderCloud(st);
+  if (st.on) cloudRun("sync");
+});
+
 // ---- Backup: export / import all data as JSON ----
 
+// Full backup: everything the extension keeps (progress, subscriptions, achievements, marked
+// openings, release tracking...), synced and local. Older backups were the anime list only:
+// still accepted by the import.
 document.getElementById("export").addEventListener("click", async () => {
-  const data = await VA.all();
+  const data = {
+    app: "va-tracker",
+    v: 2,
+    at: new Date().toISOString(),
+    sync: await chrome.storage.sync.get(null),
+    local: await chrome.storage.local.get(null),
+  };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
   const a = el("a");
   a.href = URL.createObjectURL(blob);
@@ -930,13 +1025,22 @@ document.getElementById("import").addEventListener("change", async (e) => {
   if (!file) return;
   try {
     const data = JSON.parse(await file.text());
+    if (data && data.app === "va-tracker" && data.sync && data.local) {
+      const n = Object.keys(data.sync).filter((k) => k.startsWith("s:")).length;
+      if (!confirm(`Restaurer cette sauvegarde du ${new Date(data.at).toLocaleDateString("fr-FR")} (${n} anime${n > 1 ? "s" : ""}, abonnements, succès…) ? Les données actuelles portant les mêmes noms seront remplacées.`)) return;
+      await chrome.storage.local.set(data.local);
+      await chrome.storage.sync.set(data.sync);
+      location.reload();
+      return;
+    }
     if (!Array.isArray(data)) throw new Error("format");
     for (const a of data) if (a && a.slug) await VA.save(a, false);
     renderHome();
   } catch {
     alert("Fichier invalide.");
+  } finally {
+    e.target.value = "";
   }
-  e.target.value = "";
 });
 
 // ---- Helpers ----

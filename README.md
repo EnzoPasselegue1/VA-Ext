@@ -137,6 +137,26 @@ la légendaire). Le bouton 🏆 s'agite
 tant qu'il reste des pièces à découvrir, et les succès débloqués en marquant un générique
 s'annoncent directement sur la vidéo.
 
+## Synchro Google Drive
+
+En bas de la popup, **Google Drive** connecte l'extension à ton compte Google : progression,
+abonnements, succès et génériques marqués sont gardés dans un fichier caché de ton Drive
+(invisible dans Drive, accessible seulement à VA Tracker). Il sert à retrouver tes données sur
+un autre PC ou dans l'appli Android (à venir).
+
+- La synchro se fait toute seule : à l'ouverture de la popup, 30 s après chaque changement et
+  tous les quarts d'heure. Le bouton indique la dernière synchro (clic : synchroniser
+  maintenant) ; ⎋ à côté pour déconnecter.
+- Si tu as utilisé deux appareils entre deux synchros, tout est fusionné : épisodes vus des
+  deux côtés, abonnements ajoutés ou retirés, compteurs de succès.
+- Nécessite Google Chrome connecté à un compte Google. Le projet Google de VA Tracker est en
+  mode test : seuls les comptes ajoutés comme « utilisateurs tests » peuvent se connecter
+  (demande à être ajouté, ou crée ton propre projet Google Cloud et mets son ID client dans
+  `manifest.json`).
+
+**Sauvegarde** : **Exporter** télécharge toutes les données de l'extension dans un fichier,
+**Importer** les restaure.
+
 ## Mettre à jour
 
 - **Installée avec le ZIP** : retélécharger le ZIP (étape 1), remplacer le contenu du dossier

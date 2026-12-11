@@ -7,7 +7,7 @@
 // The number of releases not yet looked at is shown on the extension icon; it is cleared when
 // the Calendrier tab is opened (popup.js).
 
-importScripts("anilist.js");
+importScripts("anilist.js", "cloud.js");
 
 const LAST = "airing:last"; // chrome.storage.local, seconds: previous check
 const UNSEEN = "airing:unseen"; // chrome.storage.local, count shown on the icon
@@ -18,12 +18,25 @@ const WINDOW = 10 * 86400;
 
 chrome.runtime.onInstalled.addListener(setup);
 chrome.runtime.onStartup.addListener(setup);
-chrome.alarms.onAlarm.addListener((a) => a.name === "airing" && check());
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a.name === "airing") check().finally(() => CLOUD.sync());
+  if (a.name === "cloud") CLOUD.sync();
+});
 // The calendar asks for a check when it opens, then redraws with the result.
+// The popup's Google Drive button: connect, sync now, disconnect (cloud.js)
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
-  if (msg?.va !== "check") return;
-  check().then(() => reply(true), () => reply(false));
+  const run = { check, connect: CLOUD.connect, sync: CLOUD.sync, disconnect: CLOUD.disconnect }[msg?.va];
+  if (!run) return;
+  run().then((r) => reply(r ?? true), (e) => reply({ error: String(e.message || e) }));
   return true; // async reply
+});
+// Data changed (episode watched, subscription, marked opening...): push it to Drive soon,
+// grouping the changes of the next half-minute.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (CLOUD.applying) return;
+  const keys = Object.keys(changes);
+  const synced = area === "sync" || keys.some((k) => k === "ach:seen" || k.startsWith("skip:"));
+  if (synced) chrome.alarms.create("cloud", { delayInMinutes: 0.5 });
 });
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && UNSEEN in changes) badge(changes[UNSEEN].newValue || 0);
@@ -32,7 +45,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 async function setup() {
   chrome.alarms.create("airing", { periodInMinutes: 15, delayInMinutes: 1 });
   badge((await chrome.storage.local.get(UNSEEN))[UNSEEN] || 0);
-  check();
+  check().finally(() => CLOUD.sync());
 }
 
 // One check at a time (alarm and calendar may ask together): no double notifications.
