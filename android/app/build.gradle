@@ -1,0 +1,67 @@
+plugins {
+    id "com.android.application"
+}
+
+// Release key, kept outside the repo: ~/Android/va-tracker/signing.properties
+// (storeFile, storePassword, keyAlias, keyPassword). Its SHA-1 is registered in the Google
+// Cloud project (Android OAuth client), so debug builds are signed with it too.
+def signingFile = new File(System.getProperty("user.home"), "Android/va-tracker/signing.properties")
+def signing = new Properties()
+if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
+
+android {
+    namespace "fr.vatracker.app"
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "fr.vatracker.app"
+        minSdk 30
+        targetSdk 36
+        versionCode 1
+        versionName "1.0.0"
+    }
+
+    signingConfigs {
+        va {
+            if (signingFile.exists()) {
+                storeFile new File(signingFile.parentFile, signing["storeFile"])
+                storePassword signing["storePassword"]
+                keyAlias signing["keyAlias"]
+                keyPassword signing["keyPassword"]
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            if (signingFile.exists()) signingConfig signingConfigs.va
+        }
+        release {
+            minifyEnabled false
+            if (signingFile.exists()) signingConfig signingConfigs.va
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // The extension's own files (popup, scripts, icons) are the app's web assets: one code base.
+    sourceSets.main.assets.srcDirs += ["$buildDir/generated/extension"]
+}
+
+def copyExtension = tasks.register("copyExtension", Copy) {
+    from(rootProject.projectDir.parentFile) {
+        include "*.js", "*.html", "*.css", "icons/**"
+        exclude "android/**"
+    }
+    into "$buildDir/generated/extension"
+}
+tasks.named("preBuild") { dependsOn copyExtension }
+
+dependencies {
+    implementation "androidx.webkit:webkit:1.15.0"
+    implementation "androidx.work:work-runtime:2.10.5"
+    implementation "com.google.android.gms:play-services-auth:21.4.0"
+}
