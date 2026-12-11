@@ -21,9 +21,14 @@
   </p>
 
   <div class="btns">
-    <a class="btn" href="https://github.com/EnzoPasselegue1/VA-Ext/releases">Télécharger l'appli Android</a>
+    <a class="btn" id="apk" href="https://github.com/EnzoPasselegue1/VA-Ext/releases/latest">Télécharger l'appli Android</a>
     <a class="btn ghost" href="https://github.com/EnzoPasselegue1/VA-Ext#installer-lextension-pas-%C3%A0-pas">Installer l'extension Chrome</a>
   </div>
+  <p class="muted" id="apk-help">
+    Android 11 ou plus récent. Ouvre le fichier téléchargé, autorise l'installation depuis ton
+    navigateur, puis « Installer » (« Installer quand même » si Play Protect avertit : l'appli
+    n'est pas sur le Play Store). <a href="https://github.com/EnzoPasselegue1/VA-Ext#installer-lappli">Guide détaillé</a>
+  </p>
 
   <div class="grid">
     <div class="card"><b>Ta liste d'animes</b>Les épisodes regardés s'ajoutent tout seuls, avec un bouton pour reprendre au suivant.</div>
@@ -53,5 +58,32 @@
     · <a href="https://github.com/EnzoPasselegue1/VA-Ext/issues">Contact</a>
   </footer>
 </main>
+<script>
+  // The button downloads the newest VA-Tracker-x.y.z.apk directly (else: the Releases page)
+  fetch("https://api.github.com/repos/EnzoPasselegue1/VA-Ext/releases?per_page=10")
+    .then((r) => r.json())
+    .then((releases) => {
+      const num = (v) => v.split(".").map(Number);
+      const newer = (a, b) => {
+        const x = num(a), y = num(b);
+        for (let i = 0; i < Math.max(x.length, y.length); i++)
+          if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+        return false;
+      };
+      let best = null;
+      for (const r of releases) {
+        if (r.draft || r.prerelease) continue;
+        for (const a of r.assets || []) {
+          const m = /^VA-Tracker-(\d+(?:\.\d+)*)\.apk$/.exec(a.name);
+          if (m && (!best || newer(m[1], best.v))) best = { v: m[1], url: a.browser_download_url };
+        }
+      }
+      if (!best) return;
+      const btn = document.getElementById("apk");
+      btn.href = best.url;
+      btn.textContent = "Télécharger l'appli Android (v" + best.v + ")";
+    })
+    .catch(() => {});
+</script>
 </body>
 </html>
