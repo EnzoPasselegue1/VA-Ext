@@ -993,11 +993,58 @@ async function syncSnapshot() {
   return JSON.stringify(await chrome.storage.sync.get(null));
 }
 
-// On opening: show the state, and sync in the background if connected
+// On opening: show the state, and sync in the background if connected (else: invite)
 cloudState().then((st) => {
   renderCloud(st);
   if (st.on) cloudRun("sync");
+  else setTimeout(cloudInvite, 700);
 });
+
+// Not connected: suggest it in a window. "Plus tard": again in 3 days; or never again.
+const INVITE_AGAIN = 3 * 86400000;
+async function cloudInvite() {
+  const { "cloud:invite": inv = {} } = await chrome.storage.local.get("cloud:invite");
+  if (inv.never || Date.now() - (inv.later || 0) < INVITE_AGAIN) return;
+  if (document.querySelector(".reveal, .ach-modal")) return; // a coin is being revealed
+  if ((await cloudState()).on) return;
+  const save = (v) => chrome.storage.local.set({ "cloud:invite": v });
+
+  const overlay = el("div", "ach-modal cloud-invite");
+  const box = el("div", "ach-modal-box");
+  const icon = el("div", "invite-icon");
+  icon.append(lucide("cloud", 34));
+  const name = el("div", "ach-modal-name");
+  name.textContent = "Synchronise avec Google";
+  const desc = el("div", "invite-text");
+  desc.textContent = "Connecte ton compte Google pour retrouver ta liste, tes abonnements et tes succès "
+    + "sur ton téléphone et tes autres ordinateurs. VA Tracker n'utilise que son dossier caché "
+    + "sur ton Drive : il ne voit aucun de tes fichiers.";
+  const go = el("button", "btn primary");
+  go.append(lucide("cloud", 14), "Se connecter");
+  const later = el("button", "btn ghost");
+  later.textContent = "Plus tard";
+  const never = el("button", "invite-never");
+  never.textContent = "Ne plus demander";
+  const btns = el("div", "invite-btns");
+  btns.append(later, go);
+  box.append(icon, name, desc, btns, never);
+  overlay.append(box);
+
+  const close = () => overlay.remove();
+  // Closed any other way (outside, Android back): like "Plus tard"
+  save({ later: Date.now() });
+  overlay.addEventListener("click", (e) => e.target === overlay && close());
+  later.addEventListener("click", close);
+  never.addEventListener("click", () => {
+    save({ never: true });
+    close();
+  });
+  go.addEventListener("click", () => {
+    close();
+    cloudRun("connect");
+  });
+  document.body.append(overlay);
+}
 
 // ---- Backup: export / import all data as JSON ----
 
