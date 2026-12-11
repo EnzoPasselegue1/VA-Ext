@@ -10,10 +10,12 @@ let calWeek = 0; // weeks from the current one
 const PREMIERES_KEY = "cal:premieres"; // chrome.storage.local cache, refreshed every 3 h
 
 let calChecked = false; // once per popup opening
+let calParts = null; // { root, planner, subs } of the shown calendar, for partial refreshes
 
 async function renderCalendar(root) {
   chrome.storage.local.set({ "airing:unseen": 0 }); // releases badge on the icon: seen
   root.replaceChildren(calLoading());
+  calParts = null;
   const subs = await SUBS.all();
   const ids = Object.keys(subs).map(Number);
   const week = weekRange(calWeek);
@@ -31,16 +33,33 @@ async function renderCalendar(root) {
     return;
   }
   if (tab !== "calendar") return; // switched tab meanwhile
+  calParts = { root, planner: planner(schedule, subs, week, vostfr), subs: subscriptions(media, subs, vostfr) };
+  root.replaceChildren(...highlights(premieres, subs), calParts.planner, calParts.subs);
   if (!calChecked) {
-    // Look at voiranime now rather than at the next 15-min check, then redraw.
+    // Look at voiranime now rather than at the next 15-min check, then update "Mes sorties".
     calChecked = true;
-    chrome.runtime.sendMessage({ va: "check" }).then(() => tab === "calendar" && renderCalendar(root)).catch(() => {});
+    chrome.runtime.sendMessage({ va: "check" }).then(refreshMine).catch(() => {});
   }
-  root.replaceChildren(
-    ...highlights(premieres, subs),
-    planner(schedule, subs, week, vostfr),
-    subscriptions(media, subs, vostfr)
-  );
+}
+
+// Redraw only "Mes sorties" and "Mes abonnements" (after a subscription change or a voiranime
+// check): the carousels keep their position.
+async function refreshMine() {
+  const parts = calParts;
+  if (!parts || tab !== "calendar") return;
+  const subs = await SUBS.all();
+  const vostfr = await VOIR.state();
+  let media;
+  try {
+    media = await AL.media(Object.keys(subs).map(Number));
+  } catch (e) {
+    return console.warn("VA Tracker: calendar", e);
+  }
+  if (calParts !== parts) return; // redrawn meanwhile
+  await parts.planner.reload(subs, vostfr);
+  const fresh = subscriptions(media, subs, vostfr);
+  parts.subs.replaceWith(fresh);
+  parts.subs = fresh;
 }
 
 function calLoading() {
@@ -70,11 +89,61 @@ function highlights(premieres, subs) {
     h.firstChild.prepend(lucide(icon, 13));
     const row = el("div", "hl-row");
     items.forEach((p, i) => row.append(hlCard(p, subs, i)));
-    out.push(h, row);
+    const { arrows, dots } = carouselControls(row);
+    h.append(arrows);
+    out.push(h, row, dots);
   };
   if (thisWeek.length) carousel("À la une cette semaine", "sparkles", thisWeek);
   if (later.length) carousel(thisWeek.length ? "Prochainement" : "Bientôt à l'affiche", "calendar", later);
   return out;
+}
+
+// Arrows (in the section title) and page dots for a horizontal row, instead of a scrollbar.
+function carouselControls(row) {
+  const arrows = el("span", "car-nav");
+  const btn = (icon, title, dir) => {
+    const b = el("button", "car-btn");
+    b.title = title;
+    b.append(lucide(icon, 15));
+    b.addEventListener("click", () => row.scrollBy({ left: dir * pageWidth(), behavior: "smooth" }));
+    return b;
+  };
+  const prev = btn("chevron-left", "Précédents", -1);
+  const next = btn("chevron-right", "Suivants", 1);
+  arrows.append(prev, next);
+  const dots = el("div", "car-dots");
+  // A page = the cards fully visible at once
+  const pageWidth = () => {
+    const card = row.firstElementChild;
+    if (!card) return row.clientWidth;
+    const step = card.offsetWidth + parseFloat(getComputedStyle(row).columnGap || 10);
+    return Math.max(1, Math.floor((row.clientWidth + 10) / step)) * step;
+  };
+  let pages = 0;
+  const update = () => {
+    const max = row.scrollWidth - row.clientWidth;
+    const n = max > 2 ? Math.ceil(max / pageWidth()) + 1 : 1;
+    if (n !== pages) {
+      pages = n;
+      dots.replaceChildren();
+      for (let i = 0; i < n; i++) {
+        const d = el("button", "car-dot");
+        d.title = `Page ${i + 1}`;
+        d.addEventListener("click", () => row.scrollTo({ left: Math.min(max, i * pageWidth()), behavior: "smooth" }));
+        dots.append(d);
+      }
+    }
+    const at = max <= 2 ? 0 : row.scrollLeft >= max - 2 ? n - 1 : Math.round(row.scrollLeft / pageWidth());
+    [...dots.children].forEach((d, i) => d.classList.toggle("on", i === at));
+    prev.disabled = row.scrollLeft <= 2;
+    next.disabled = row.scrollLeft >= max - 2;
+    row.classList.toggle("more-left", row.scrollLeft > 2);
+    row.classList.toggle("more-right", row.scrollLeft < max - 2);
+    arrows.hidden = dots.hidden = n < 2;
+  };
+  row.addEventListener("scroll", update, { passive: true });
+  new ResizeObserver(update).observe(row);
+  return { arrows, dots };
 }
 
 function hlCard(p, subs, i) {
@@ -121,7 +190,7 @@ function bellButton(media, subs, slug = "") {
       setTimeout(() => b.classList.remove("ring"), 900);
     }
     render();
-    if (tab === "calendar" && b.closest("#list")) setTimeout(() => renderCalendar(listEl), 350);
+    if (tab === "calendar" && b.closest("#list")) setTimeout(refreshMine, 350);
   });
   render();
   return b;
@@ -141,27 +210,73 @@ function planner(schedule, subs, week, vostfr) {
   next.title = "Semaine suivante";
   next.append(lucide("chevron-right", 16));
   const label = el("button", "week-label");
-  label.textContent = calWeek === 0 ? "Cette semaine" : calWeek === 1 ? "Semaine prochaine" : calWeek === -1 ? "Semaine dernière" : weekLabel(week);
-  label.title = calWeek ? "Revenir à cette semaine" : weekLabel(week);
-  prev.addEventListener("click", () => ((calWeek -= 1), renderCalendar(listEl)));
-  next.addEventListener("click", () => ((calWeek += 1), renderCalendar(listEl)));
-  label.addEventListener("click", () => calWeek && ((calWeek = 0), renderCalendar(listEl)));
+  const days = el("div", "cal-week");
   nav.append(prev, label, next);
-  box.append(h, nav);
+  box.append(h, nav, days);
 
+  const show = (schedule, dir = 0) => {
+    label.textContent = calWeek === 0 ? "Cette semaine" : calWeek === 1 ? "Semaine prochaine" : calWeek === -1 ? "Semaine dernière" : weekLabel(week);
+    label.title = calWeek ? "Revenir à cette semaine" : weekLabel(week);
+    days.replaceChildren(...weekDays(schedule, subs, week, vostfr));
+    days.classList.remove("loading", "from-left", "from-right");
+    if (dir) {
+      void days.offsetWidth; // restart the animation
+      days.classList.add(dir < 0 ? "from-left" : "from-right");
+    }
+  };
+
+  // Change week: only the days are reloaded
+  let token = 0;
+  const load = async (dir) => {
+    const mine = ++token;
+    week = weekRange(calWeek);
+    days.style.minHeight = days.offsetHeight + "px"; // no jump while loading
+    days.classList.add("loading");
+    try {
+      const ids = Object.keys(subs).map(Number);
+      const sched = ids.length ? await AL.schedule(ids, week.from, week.to) : [];
+      if (mine === token) show(sched, dir);
+    } catch (e) {
+      console.warn("VA Tracker: calendar", e);
+      if (mine === token) {
+        days.classList.remove("loading");
+        days.replaceChildren(empty("cloud-off", "Impossible de joindre AniList pour l'instant."));
+      }
+    }
+    if (mine === token) days.style.minHeight = "";
+  };
+  prev.addEventListener("click", () => ((calWeek -= 1), load(-1)));
+  next.addEventListener("click", () => ((calWeek += 1), load(1)));
+  label.addEventListener("click", () => {
+    if (!calWeek) return;
+    const dir = calWeek > 0 ? -1 : 1;
+    calWeek = 0;
+    load(dir);
+  });
+  box.reload = (newSubs, newVostfr) => {
+    subs = newSubs;
+    vostfr = newVostfr;
+    return load(0);
+  };
+
+  show(schedule);
+  return box;
+}
+
+function weekDays(schedule, subs, week, vostfr) {
   if (!Object.keys(subs).length) {
     const e = empty("bell", "Abonne-toi à des séries avec la cloche pour voir leurs épisodes ici, jour par jour.");
     e.classList.add("small");
-    box.append(e);
-    return box;
+    return [e];
   }
-
+  const out = [];
   const now = Date.now() / 1000;
   const today = dayStartSec(now);
   for (let d = 0; d < 7; d++) {
     const start = dayStartSec(week.from + d * 86400 + 3600); // +1 h: safe across DST changes
     const eps = schedule.filter((s) => dayStartSec(s.airingAt) === start);
     const day = el("div", "cal-day" + (start === today ? " today" : "") + (eps.length ? "" : " quiet") + (start < today ? " past" : ""));
+    day.style.setProperty("--i", d);
     const dl = el("div", "cal-date");
     const wd = el("span");
     wd.textContent = new Date(start * 1000).toLocaleDateString("fr-FR", { weekday: "short" });
@@ -172,9 +287,9 @@ function planner(schedule, subs, week, vostfr) {
     eps.forEach((s) => list.append(episodeItem(s, subs[s.media.id], now, vostfr)));
     if (!eps.length) list.textContent = start === today ? "Rien aujourd'hui" : "";
     day.append(dl, list);
-    box.append(day);
+    out.push(day);
   }
-  return box;
+  return out;
 }
 
 // One episode: Japanese time, then the French (VOSTFR on voiranime) state:
