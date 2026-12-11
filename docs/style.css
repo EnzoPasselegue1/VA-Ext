@@ -44,3 +44,8 @@ h2 { margin: 36px 0 10px; font-size: 20px; color: var(--accent-text); }
 ul { padding-left: 22px; }
 li { margin: 6px 0; }
 footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--glass-border); }
+.qr { display: none; align-items: center; gap: 18px; }
+.qr img { flex: none; border-radius: 12px; }
+.qr p { margin: 0; }
+/* Big screens only: on the phone, the button is right there */
+@media (min-width: 700px) { .qr { display: flex; } }
