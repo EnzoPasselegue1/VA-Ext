@@ -51,6 +51,7 @@ public class CheckWorker extends Worker {
         } catch (InterruptedException ignored) {
         }
         Bridge.onBackgroundDone = null;
+        Updater.background(ctx); // new version of the app (a few times a day)
         main.post(() -> {
             if (page[0] != null) {
                 Store.forget(page[0]);

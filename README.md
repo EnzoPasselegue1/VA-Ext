@@ -151,10 +151,8 @@ un autre PC ou dans l'appli Android.
 - Si tu as utilisé deux appareils entre deux synchros, tout est fusionné : épisodes vus des
   deux côtés, abonnements ajoutés ou retirés, compteurs de succès.
 - Sur PC, nécessite Google Chrome connecté à un compte Google.
-- **Le projet Google de VA Tracker est en mode test** : seuls les comptes ajoutés comme
-  « utilisateurs tests » peuvent se connecter. Pour être ajouté, envoie ton adresse Gmail au
-  propriétaire du projet (voir « Ajouter un ami à la synchro » plus bas). Sans ça, tout le
-  reste de l'extension et de l'appli marche, seulement sans synchro.
+- N'importe quel compte Google peut se connecter. Google peut afficher l'adresse du projet
+  au lieu du nom « VA Tracker » sur son écran de connexion : c'est normal.
 
 **Sauvegarde** : **Exporter** télécharge toutes les données de l'extension dans un fichier,
 **Importer** les restaure.
@@ -190,15 +188,26 @@ Google Drive avec le PC. Android 11 ou plus récent.
 
 ### Mettre à jour l'appli
 
-Installer le nouveau `.apk` par-dessus : les données sont gardées. Le fichier doit être signé
-avec la même clé que la version installée (sinon Android refuse : il faudrait désinstaller,
-et perdre ce qui n'est pas synchronisé sur Drive).
+Quand une nouvelle version sort, l'appli le signale toute seule : une fenêtre **« VA Tracker
+x.y.z disponible »** à l'ouverture (et une notification, même appli fermée). **Télécharger**
+récupère le fichier ; l'ouvrir et **Mettre à jour** : les données sont gardées.
 
-### Ajouter un ami à la synchro (propriétaire du projet Google)
+On peut aussi installer un `.apk` à la main par-dessus. Il doit être signé avec la même clé
+que la version installée (sinon Android refuse : il faudrait désinstaller, et perdre ce qui
+n'est pas synchronisé sur Drive).
 
-Sur [console.cloud.google.com](https://console.cloud.google.com), projet **VA Tracker** →
-**Google Auth Platform** → **Audience** → **Utilisateurs tests** → **Add users** → son adresse
-Gmail → **Enregistrer**. Jusqu'à 100 personnes. Ça vaut pour l'extension et l'appli.
+### Publier une mise à jour (propriétaire du dépôt)
+
+1. Dans [`android/app/build.gradle`](android/app/build.gradle), augmenter `versionCode`
+   (+1) et `versionName` (ex. `1.1.0` → `1.2.0`).
+2. Compiler (voir plus bas) et renommer le fichier en **`VA-Tracker-<versionName>.apk`**
+   (ex. `VA-Tracker-1.2.0.apk`) : c'est ce nom que l'appli cherche.
+3. Sur GitHub : **Releases** → **Draft a new release** → tag `app-v1.2.0` → glisser le
+   `.apk` dans les fichiers joints → écrire les nouveautés (affichées dans la fenêtre de
+   l'appli) → **Publish release**. Ne pas cocher « pre-release ».
+
+Les applis installées le voient dans le quart d'heure (à l'ouverture) ou dans les 6 heures
+(notification en arrière-plan).
 
 ### Compiler l'appli soi-même
 
