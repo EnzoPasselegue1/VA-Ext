@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Règles de confidentialité · VA Tracker</title>
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <div class="brand">
+    <img src="icon.png" alt="">
+    <h1>Règles de confidentialité</h1>
+  </div>
+  <p class="muted">VA Tracker (extension Chrome et appli Android) · mise à jour le 11 décembre 2026</p>
+
+  <div class="card">
+    <b>En bref</b>
+    VA Tracker n'a pas de serveur, pas de compte, pas de publicité ni de statistiques. Tes données
+    restent sur ton appareil et, si tu actives la synchro, dans ton propre Google Drive. Le
+    développeur n'y a jamais accès.
+  </div>
+
+  <h2>Données enregistrées</h2>
+  <ul>
+    <li>Les séries et épisodes que tu as regardés (titre, numéro d'épisode, date, lien de la page, image de couverture).</li>
+    <li>Tes favoris, filtres et abonnements aux sorties.</li>
+    <li>Les débuts et fins de génériques que tu as marqués.</li>
+    <li>Tes compteurs de succès.</li>
+  </ul>
+  <p>
+    Elles sont stockées sur ton appareil : dans le stockage de l'extension (synchronisé par
+    Chrome entre tes ordinateurs si la synchronisation Chrome est activée) ou dans l'appli
+    Android.
+  </p>
+
+  <h2>Synchro Google Drive (optionnelle)</h2>
+  <p>
+    Si tu cliques sur « Google Drive », VA Tracker te demande l'autorisation
+    <code>drive.appdata</code> : voir, créer et supprimer ses propres données de configuration
+    dans ton Google Drive. Cette autorisation donne accès uniquement au dossier caché réservé à
+    VA Tracker, pas à tes fichiers.
+  </p>
+  <ul>
+    <li>VA Tracker y enregistre un seul fichier, <code>va-tracker.json</code>, avec les données
+      listées ci-dessus, pour les retrouver sur tes autres appareils.</li>
+    <li>Le jeton d'accès Google reste sur ton appareil. Il sert seulement à lire et écrire ce
+      fichier, directement entre ton appareil et Google.</li>
+    <li>Ces données ne sont ni transmises au développeur, ni partagées, ni vendues, ni utilisées
+      pour de la publicité, ni lues par un humain.</li>
+  </ul>
+  <p>
+    L'utilisation et le transfert des informations reçues des API Google respectent les
+    <a href="https://developers.google.com/terms/api-services-user-data-policy">règles relatives aux données utilisateur des services API Google</a>,
+    y compris les exigences d'utilisation limitée.
+  </p>
+
+  <h2>Services contactés</h2>
+  <ul>
+    <li><b>voiranime.cx</b> : les pages de séries, pour suivre tes épisodes et vérifier les sorties.</li>
+    <li><b>AniList</b> (graphql.anilist.co) : informations publiques sur les animes (dates de sortie, couvertures). Seuls des titres d'anime sont envoyés.</li>
+    <li><b>AniSkip</b> (api.aniskip.com) : les horaires des génériques. Quand tu marques un générique,
+      ses horaires sont partagés publiquement sur AniSkip avec un identifiant anonyme tiré au hasard,
+      sans aucune information sur toi.</li>
+    <li><b>Google Drive</b> : uniquement si tu actives la synchro (voir plus haut).</li>
+  </ul>
+
+  <h2>Supprimer tes données</h2>
+  <ul>
+    <li>Dans VA Tracker : bouton de déconnexion à côté de « Google Drive » pour arrêter la synchro.</li>
+    <li>Retirer l'accès : <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a> → VA Tracker → Supprimer l'accès.</li>
+    <li>Effacer le fichier de synchro : Google Drive sur ordinateur → ⚙ Paramètres → Gérer les applications → VA Tracker → Options → Supprimer les données d'application cachées.</li>
+    <li>Sur l'appareil : désinstaller l'extension ou l'appli efface ses données locales.</li>
+  </ul>
+
+  <h2>Contact</h2>
+  <p>
+    Pour toute question : <a href="https://github.com/EnzoPasselegue1/VA-Ext/issues">ouvrir une demande sur GitHub</a>.
+  </p>
+
+  <h2>Summary (English)</h2>
+  <p class="muted">
+    VA Tracker has no server, account, ads or analytics. Watch history, subscriptions and
+    settings stay on the user's device. With the optional Google Drive sync, the app requests the
+    <code>drive.appdata</code> scope only, to store one file (<code>va-tracker.json</code>) in the
+    user's hidden app data folder so the same data is available on their other devices. Google
+    user data is never sent to the developer or any third party, never sold, never used for ads.
+    VA Tracker's use and transfer of information received from Google APIs adheres to the Google
+    API Services User Data Policy, including the Limited Use requirements.
+  </p>
+
+  <footer class="muted">
+    <a href="index.html">Accueil</a> · <a href="https://github.com/EnzoPasselegue1/VA-Ext">Code source</a>
+  </footer>
+</main>
+</body>
+</html>
