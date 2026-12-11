@@ -113,7 +113,12 @@ final class Web {
         if (playerScript == null) {
             playerScript = "(() => {\nconst run = () => {\n"
                     + asset(ctx, "icons.js") + "\n" + asset(ctx, "player.js")
-                    + "\n};\nif (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();\n})();";
+                    + "\n};\nif (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();\n"
+                    // Tell the voiranime page when a video plays or stops, to keep the screen on (BrowserActivity).
+                    + "const wake = (playing) => (e) => { if (e.target instanceof HTMLVideoElement) window.top.postMessage({ vaWake: playing }, '*'); };\n"
+                    + "document.addEventListener('playing', wake(true), true);\n"
+                    + "for (const t of ['pause', 'ended', 'emptied']) document.addEventListener(t, wake(false), true);\n"
+                    + "})();";
         }
         return playerScript;
     }

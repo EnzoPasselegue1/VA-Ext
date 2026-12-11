@@ -30,8 +30,24 @@
 
     <main id="list"></main>
 
+    <!-- Help when voiranime doesn't load (blocked by the internet provider): Cloudflare DNS -->
+    <div id="dns-box" class="dns-box" hidden>
+      <div class="dns-title"><span data-icon="globe" data-size="15"></span>voiranime ne s'ouvre pas ?</div>
+      <p>Ton opérateur ou ta box bloque peut-être le site. Passe le DNS de ton navigateur sur Cloudflare :</p>
+      <ol>
+        <li>Ouvre les réglages de sécurité du navigateur (bouton ci-dessous).</li>
+        <li>Active <b>Utiliser un DNS sécurisé</b>.</li>
+        <li>Choisis <b>Cloudflare (1.1.1.1)</b> dans la liste.</li>
+        <li>Recharge voiranime.</li>
+      </ol>
+      <p class="dns-note">Edge : <b>Paramètres → Confidentialité, recherche et services → Sécurité</b>.
+        Pour tout l'ordinateur : DNS <b>1.1.1.1</b> et <b>1.0.0.1</b> dans les réglages réseau de Windows ou du Mac.</p>
+      <button id="dns-open" class="ghost"><span data-icon="external-link" data-size="13"></span>Ouvrir les réglages</button>
+    </div>
+
     <footer>
       <div id="cloud" class="cloud"></div>
+      <button id="dns-help" class="ghost" title="voiranime ne s'ouvre pas ? (DNS)"><span data-icon="globe" data-size="14"></span>DNS</button>
       <button id="export" class="ghost"><span data-icon="download" data-size="14"></span>Exporter</button>
       <label class="ghost"><span data-icon="upload" data-size="14"></span>Importer<input id="import" type="file" accept="application/json" hidden></label>
     </footer>

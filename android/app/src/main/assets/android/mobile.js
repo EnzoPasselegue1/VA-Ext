@@ -155,6 +155,30 @@ function vaMobile() {
     document.getElementById("export"),
     document.getElementById("import").closest("label")
   );
+  // voiranime blocked by the internet provider: Android's private DNS on Cloudflare
+  // (the extension's version, for browsers, is replaced)
+  document.getElementById("dns-box").remove();
+  const dnsOpen = el("button", "ghost");
+  dnsOpen.append(lucide("external-link", 14), "Ouvrir les paramètres réseau");
+  dnsOpen.addEventListener("click", () => chrome.tabs.create({ url: "va:network-settings" }));
+  group(
+    "voiranime ne s'ouvre pas ?",
+    "Ton opérateur ou ta box bloque peut-être le site. Passe le téléphone sur le DNS de Cloudflare :",
+    dnsOpen
+  );
+  const steps = el("ol", "m-steps");
+  for (const html of [
+    "Paramètres → <b>Réseau et Internet</b> (Samsung : <b>Connexions → Autres paramètres de connexion</b>).",
+    "<b>DNS privé</b> → <b>Nom d'hôte du fournisseur de DNS privé</b>.",
+    "Écris <b>one.one.one.one</b> puis <b>Enregistrer</b>.",
+    "Reviens ici et rouvre voiranime. Ça marche en Wi-Fi comme en 4G/5G.",
+  ]) {
+    const li = el("li");
+    li.innerHTML = html;
+    steps.append(li);
+  }
+  panel.lastElementChild.querySelector(".m-group-desc").after(steps);
+
   const about = el("div", "m-about");
   about.textContent = "VA Tracker · appli Android";
   panel.append(about);
@@ -170,7 +194,7 @@ function vaMobile() {
   sheet.addEventListener("click", (e) => e.target === sheet && closeSheet());
   // Drag the panel down to close
   let sy = null;
-  panel.addEventListener("touchstart", (e) => (sy = e.touches[0].clientY), { passive: true });
+  panel.addEventListener("touchstart", (e) => (sy = panel.scrollTop > 0 ? null : e.touches[0].clientY), { passive: true });
   panel.addEventListener("touchmove", (e) => {
     if (sy === null) return;
     const dy = Math.max(0, e.touches[0].clientY - sy);
@@ -178,6 +202,7 @@ function vaMobile() {
     panel.style.transform = `translateY(${dy}px)`;
   }, { passive: true });
   panel.addEventListener("touchend", (e) => {
+    if (sy === null) return; // scrolling the content, not dragging
     const dy = e.changedTouches[0].clientY - (sy ?? 0);
     panel.style.transition = panel.style.transform = "";
     sy = null;

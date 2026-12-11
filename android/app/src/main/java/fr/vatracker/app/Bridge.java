@@ -145,7 +145,9 @@ final class Bridge implements WebViewCompat.WebMessageListener {
     /** voiranime links open in the app's browser, the others in the phone's. */
     static void open(Context ctx, String url) {
         android.content.Intent i;
-        if (url.matches(VOIRANIME)) {
+        if (url.equals("va:network-settings")) { // Réglages → DNS help (mobile.js)
+            i = new android.content.Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS);
+        } else if (url.matches(VOIRANIME)) {
             i = new android.content.Intent(ctx, BrowserActivity.class).setData(Uri.parse(url));
         } else {
             i = new android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url));
