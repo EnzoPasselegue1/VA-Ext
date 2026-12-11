@@ -167,6 +167,7 @@ public class MainActivity extends Activity implements Bridge.Host {
     @Override
     protected void onResume() {
         super.onResume();
+        Updater.inApp(this);
         // Back from voiranime: show the new progress
         if (web != null && loaded) web.evaluateJavascript("typeof renderHome === 'function' && tab !== 'calendar' && document.getElementById('home') && !document.getElementById('home').hidden && renderHome()", null);
     }
