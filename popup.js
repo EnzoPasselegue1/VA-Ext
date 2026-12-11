@@ -45,6 +45,13 @@ function showHome() {
 }
 
 async function renderHome() {
+  // Calendrier tab: upcoming releases instead of the list (calendar.js)
+  const cal = tab === "calendar";
+  document.querySelector("#home .search").hidden = cal;
+  if (cal) {
+    filtersEl.hidden = true;
+    return renderCalendar(listEl);
+  }
   const q = searchEl.value.trim().toLowerCase();
   const all = await VA.all();
   renderFilters(all);
@@ -203,6 +210,8 @@ function detail(anime) {
     showHome();
   });
   actions.append(del);
+  // "M'abonner aux sorties" while the series is airing (calendar.js)
+  detailBell(anime).then((b) => b && actions.after(b));
 
   // Custom filters: toggle existing ones, or create a new one
   const tagsH = section("Filtres");
