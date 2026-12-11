@@ -1,6 +1,7 @@
 # VA Tracker
 
-Extension Chrome perso qui garde le fil des épisodes d'anime regardés sur voiranime.cx.
+Extension Chrome et appli Android perso qui gardent le fil des épisodes d'anime regardés sur
+voiranime.cx.
 
 ## Installer l'extension (pas à pas)
 
@@ -142,22 +143,82 @@ s'annoncent directement sur la vidéo.
 En bas de la popup, **Google Drive** connecte l'extension à ton compte Google : progression,
 abonnements, succès et génériques marqués sont gardés dans un fichier caché de ton Drive
 (invisible dans Drive, accessible seulement à VA Tracker). Il sert à retrouver tes données sur
-un autre PC ou dans l'appli Android (à venir).
+un autre PC ou dans l'appli Android.
 
 - La synchro se fait toute seule : à l'ouverture de la popup, 30 s après chaque changement et
   tous les quarts d'heure. Le bouton indique la dernière synchro (clic : synchroniser
   maintenant) ; ⎋ à côté pour déconnecter.
 - Si tu as utilisé deux appareils entre deux synchros, tout est fusionné : épisodes vus des
   deux côtés, abonnements ajoutés ou retirés, compteurs de succès.
-- Nécessite Google Chrome connecté à un compte Google. Le projet Google de VA Tracker est en
-  mode test : seuls les comptes ajoutés comme « utilisateurs tests » peuvent se connecter
-  (demande à être ajouté, ou crée ton propre projet Google Cloud et mets son ID client dans
-  `manifest.json`).
+- Sur PC, nécessite Google Chrome connecté à un compte Google.
+- **Le projet Google de VA Tracker est en mode test** : seuls les comptes ajoutés comme
+  « utilisateurs tests » peuvent se connecter. Pour être ajouté, envoie ton adresse Gmail au
+  propriétaire du projet (voir « Ajouter un ami à la synchro » plus bas). Sans ça, tout le
+  reste de l'extension et de l'appli marche, seulement sans synchro.
 
 **Sauvegarde** : **Exporter** télécharge toutes les données de l'extension dans un fichier,
 **Importer** les restaure.
 
-## Mettre à jour
+## Appli Android
+
+La même chose sur téléphone : la liste de tes animes, voiranime dans l'appli avec le bouton
+**Passer l'opening**, le calendrier avec notifications de sortie, les succès, et la synchro
+Google Drive avec le PC. Android 11 ou plus récent.
+
+### Installer l'appli
+
+1. Récupérer le fichier **`VA-Tracker-x.y.z.apk`** (envoyé par un ami, ou dans les
+   [Releases](https://github.com/EnzoPasselegue1/VA-Ext/releases) du dépôt) et l'ouvrir sur
+   le téléphone (depuis Téléchargements ou la conversation).
+2. Android demande d'**autoriser l'installation d'applis inconnues** pour l'appli qui ouvre
+   le fichier (Chrome, Fichiers, WhatsApp…) : **Paramètres** → activer **Autoriser depuis
+   cette source**, puis revenir en arrière.
+3. **Installer**. Si Play Protect affiche « Application inconnue » ou propose une analyse :
+   **Plus de détails** → **Installer quand même** (l'appli n'est pas sur le Play Store, c'est
+   normal).
+4. Ouvrir **VA Tracker** et accepter les **notifications** (pour les sorties d'épisodes).
+
+### Utiliser l'appli
+
+- **📺** en haut ouvre voiranime dans l'appli : les épisodes regardés s'ajoutent tout seuls,
+  le bouton **Passer l'opening** apparaît sur la vidéo, les pubs pop-up sont bloquées.
+- **Reprendre** : le dernier anime regardé, avec un bouton pour lancer l'épisode suivant.
+- Barre du bas : En cours, Finis, Calendrier, Succès, Récap.
+- Gestes : tirer la liste vers le bas pour synchroniser, glisser un anime vers la droite
+  (favori) ou vers la gauche (terminé).
+- **⚙ Réglages** : Google Drive (synchro avec le PC), Exporter, Importer.
+
+### Mettre à jour l'appli
+
+Installer le nouveau `.apk` par-dessus : les données sont gardées. Le fichier doit être signé
+avec la même clé que la version installée (sinon Android refuse : il faudrait désinstaller,
+et perdre ce qui n'est pas synchronisé sur Drive).
+
+### Ajouter un ami à la synchro (propriétaire du projet Google)
+
+Sur [console.cloud.google.com](https://console.cloud.google.com), projet **VA Tracker** →
+**Google Auth Platform** → **Audience** → **Utilisateurs tests** → **Add users** → son adresse
+Gmail → **Enregistrer**. Jusqu'à 100 personnes. Ça vaut pour l'extension et l'appli.
+
+### Compiler l'appli soi-même
+
+Le code est dans [`android/`](android/) : une application Java qui affiche les pages de
+l'extension (les fichiers de la racine sont copiés dans l'appli à la compilation) et
+remplace les fonctions de Chrome par celles d'Android (`android/app/src/main/assets/android/`).
+
+```bash
+cd android
+echo "sdk.dir=$HOME/Android/Sdk" > local.properties
+./gradlew assembleRelease        # → app/build/outputs/apk/release/app-release.apk
+```
+
+Il faut le SDK Android (plateforme 36) et Java 17. La clé de signature n'est pas dans le
+dépôt : `~/Android/va-tracker/signing.properties` (`storeFile`, `storePassword`, `keyAlias`,
+`keyPassword`) et le fichier `.jks` à côté. Une autre clé donne une appli qui ne peut pas
+remplacer celle déjà installée, et dont la connexion Google ne marche qu'une fois son
+empreinte SHA-1 ajoutée au projet Google (client OAuth Android, package `fr.vatracker.app`).
+
+## Mettre à jour l'extension
 
 - **Installée avec le ZIP** : retélécharger le ZIP (étape 1), remplacer le contenu du dossier
   par les nouveaux fichiers (au même endroit), puis cliquer sur ↻ de VA Tracker dans
