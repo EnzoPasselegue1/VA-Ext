@@ -30,6 +30,13 @@
 
     <main id="list"></main>
 
+    <!-- Autoplay (content.js / player.js): next episode by itself, episodes marked as watched -->
+    <label id="autoplay-opt" class="opt-row" title="À l'ending, l'épisode est marqué comme vu et le suivant se lance tout seul après quelques secondes (plein écran gardé)">
+      <span class="opt-icon" data-icon="skip-forward" data-size="15"></span>
+      <span class="opt-text"><b>Lecture automatique</b><small>Enchaîne les épisodes et les marque comme vus</small></span>
+      <input id="autoplay" type="checkbox" class="switch">
+    </label>
+
     <footer>
       <div id="cloud" class="cloud"></div>
       <button id="dns-help" class="ghost dns-btn" title="voiranime ne s'ouvre pas ? Solution en 1 minute (DNS)"><span data-icon="globe" data-size="14"></span>Site bloqué ?</button>

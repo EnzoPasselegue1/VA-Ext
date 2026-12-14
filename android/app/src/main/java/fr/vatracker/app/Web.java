@@ -111,7 +111,10 @@ final class Web {
     /** Every frame (the video players are on other sites): player.js, in its own scope. */
     static synchronized String playerScript(Context ctx) {
         if (playerScript == null) {
-            playerScript = "(() => {\nconst run = () => {\n"
+            playerScript = "(() => {\n"
+                    // At once (document start): the players' full screen / play hooks of autoplay
+                    + asset(ctx, "player-main.js")
+                    + "\nconst run = () => {\n"
                     + asset(ctx, "icons.js") + "\n" + asset(ctx, "player.js")
                     + "\n};\nif (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();\n"
                     // Tell the voiranime page when a video plays or stops, to keep the screen on (BrowserActivity).

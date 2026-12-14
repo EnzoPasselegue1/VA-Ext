@@ -155,6 +155,13 @@ function vaMobile() {
     document.getElementById("export"),
     document.getElementById("import").closest("label")
   );
+  // Autoplay switch (popup.html), moved here
+  const autoplayRow = document.getElementById("autoplay-opt");
+  autoplayRow.querySelector(".opt-text small").textContent =
+    "À l'ending, l'épisode est marqué comme vu et le suivant se lance tout seul, en plein écran.";
+  group("Lecture", "", autoplayRow);
+  autoplayRow.closest(".m-group").querySelector(".m-group-desc").remove();
+
   // voiranime blocked by the internet provider: the help window (popup.js, Android version)
   const dnsOpen = el("button", "ghost");
   dnsOpen.append(lucide("globe", 14), "Voir comment faire");

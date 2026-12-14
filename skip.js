@@ -20,14 +20,24 @@ const VASkip = {
   replaceable: [], // intervals a redo may replace (incl. those hidden because of a redo)
   frames: new Set(), // player frames that said hello
 
-  serve({ slug, title, num }) {
-    const info = VASkip.lookup(slug, title, num);
+  // Called again with the next episode when autoplay swaps the player in place (content.js).
+  // extra(): more fields for the player's "info" (autoplay settings).
+  serve({ slug, title, num }, extra = () => ({})) {
+    VASkip.ctx = { slug, title, num };
+    VASkip.segments = [];
+    VASkip.replaceable = [];
+    VASkip.info = VASkip.lookup(slug, title, num);
+    VASkip.extra = extra;
+    if (VASkip.listening) return;
+    VASkip.listening = true;
     window.addEventListener("message", async (e) => {
       if (!e.data || !e.source) return;
+      const { slug, title, num } = VASkip.ctx;
+      const info = VASkip.info;
       if (e.data.vaSkip === "hello") {
         VASkip.frames.add(e.source);
         const { share, redo } = await info;
-        e.source.postMessage({ vaSkip: "info", segments: VASkip.segments, share, redo }, "*");
+        e.source.postMessage({ vaSkip: "info", segments: VASkip.segments, share, redo, ...(await VASkip.extra()) }, "*");
       } else if (e.data.vaSkip === "submit") {
         const seg = VASkip.clean(e.data);
         if (!seg) return;
