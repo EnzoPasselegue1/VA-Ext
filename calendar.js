@@ -12,34 +12,57 @@ const PREMIERES_KEY = "cal:premieres"; // chrome.storage.local cache, refreshed 
 let calChecked = false; // once per popup opening
 let calParts = null; // { root, planner, subs } of the shown calendar, for partial refreshes
 
+const CAL_CACHE = "cal:last"; // chrome.storage.local: the last calendar shown, drawn at once next time
+
 async function renderCalendar(root) {
   chrome.storage.local.set({ "airing:unseen": 0 }); // releases badge on the icon: seen
-  root.replaceChildren(calLoading());
-  calParts = null;
   const subs = await SUBS.all();
-  const ids = Object.keys(subs).map(Number);
+  const ids = Object.keys(subs).map(Number).sort((a, b) => a - b);
   const week = weekRange(calWeek);
-  let premieres, media, schedule;
   const vostfr = await VOIR.state();
+  // Same week and subscriptions as last time: shown at once, refreshed behind
+  const cache = (await chrome.storage.local.get(CAL_CACHE))[CAL_CACHE];
+  const cached = cache && cache.from === week.from && cache.ids.join() === ids.join() ? cache : null;
+  if (tab !== "calendar") return;
+  if (cached) calDraw(root, cached, subs, week, vostfr);
+  else {
+    root.replaceChildren(calLoading());
+    calParts = null;
+  }
+  let data;
   try {
-    [premieres, media, schedule] = await Promise.all([
+    const [premieres, media, schedule] = await Promise.all([
       cachedPremieres(),
       AL.media(ids),
       AL.schedule(ids, week.from, week.to),
     ]);
+    data = { from: week.from, ids, premieres, media, schedule };
   } catch (e) {
     console.warn("VA Tracker: calendar", e);
-    root.replaceChildren(empty("cloud-off", "Impossible de joindre AniList pour l'instant. Réessaie dans un moment."));
+    if (!cached && tab === "calendar") root.replaceChildren(empty("cloud-off", "Impossible de joindre AniList pour l'instant. Réessaie dans un moment."));
     return;
   }
+  chrome.storage.local.set({ [CAL_CACHE]: data });
   if (tab !== "calendar") return; // switched tab meanwhile
-  calParts = { root, planner: planner(schedule, subs, week, vostfr), subs: subscriptions(media, subs, vostfr) };
-  root.replaceChildren(...highlights(premieres, subs), calParts.planner, calParts.subs);
+  // Redrawn only when something changed (keeps the carousels and the scroll where they are)
+  if (!cached || JSON.stringify(cached) !== JSON.stringify(data)) {
+    const y = window.scrollY;
+    calDraw(root, data, subs, week, vostfr);
+    window.scrollTo(0, y);
+  }
   if (!calChecked) {
     // Look at voiranime now rather than at the next 15-min check, then update "Mes sorties".
     calChecked = true;
     chrome.runtime.sendMessage({ va: "check" }).then(refreshMine).catch(() => {});
   }
+}
+
+// My releases first; the discoveries first when there is no subscription yet
+function calDraw(root, data, subs, week, vostfr) {
+  calParts = { root, planner: planner(data.schedule, subs, week, vostfr), subs: subscriptions(data.media, subs, vostfr) };
+  const hl = highlights(data.premieres, subs);
+  const mine = Object.keys(subs).length;
+  root.replaceChildren(...(mine ? [calParts.planner, ...hl, calParts.subs] : [...hl, calParts.planner, calParts.subs]));
 }
 
 // Redraw only "Mes sorties" and "Mes abonnements" (after a subscription change or a voiranime
@@ -211,12 +234,30 @@ function planner(schedule, subs, week, vostfr) {
   next.append(lucide("chevron-right", 16));
   const label = el("button", "week-label");
   const days = el("div", "cal-week");
+  const today = el("div", "cal-today");
   nav.append(prev, label, next);
-  box.append(h, nav, days);
+  box.append(h, today, nav, days);
+
+  // Weeks already loaded (this popup opening), the next and previous ones fetched ahead
+  const weeks = new Map([[week.from, schedule]]);
+  const fetchWeek = async (offset) => {
+    const w = weekRange(offset);
+    if (weeks.has(w.from)) return weeks.get(w.from);
+    const ids = Object.keys(subs).map(Number);
+    const sched = ids.length ? await AL.schedule(ids, w.from, w.to) : [];
+    weeks.set(w.from, sched);
+    return sched;
+  };
+  const prefetch = () => {
+    const at = calWeek;
+    setTimeout(() => fetchWeek(at + 1).then(() => fetchWeek(at - 1)).catch(() => {}), 600);
+  };
 
   const show = (schedule, dir = 0) => {
     label.textContent = calWeek === 0 ? "Cette semaine" : calWeek === 1 ? "Semaine prochaine" : calWeek === -1 ? "Semaine dernière" : weekLabel(week);
     label.title = calWeek ? "Revenir à cette semaine" : weekLabel(week);
+    if (calWeek === 0) today.replaceChildren(...todayLine(schedule, subs, vostfr));
+    today.hidden = calWeek !== 0 || !today.childNodes.length;
     days.replaceChildren(...weekDays(schedule, subs, week, vostfr));
     days.classList.remove("loading", "from-left", "from-right");
     if (dir) {
@@ -225,17 +266,23 @@ function planner(schedule, subs, week, vostfr) {
     }
   };
 
-  // Change week: only the days are reloaded
+  // Change week: only the days are reloaded (at once when fetched ahead)
   let token = 0;
   const load = async (dir) => {
     const mine = ++token;
     week = weekRange(calWeek);
+    if (weeks.has(week.from)) {
+      show(weeks.get(week.from), dir);
+      return prefetch();
+    }
     days.style.minHeight = days.offsetHeight + "px"; // no jump while loading
     days.classList.add("loading");
     try {
-      const ids = Object.keys(subs).map(Number);
-      const sched = ids.length ? await AL.schedule(ids, week.from, week.to) : [];
-      if (mine === token) show(sched, dir);
+      const sched = await fetchWeek(calWeek);
+      if (mine === token) {
+        show(sched, dir);
+        prefetch();
+      }
     } catch (e) {
       console.warn("VA Tracker: calendar", e);
       if (mine === token) {
@@ -253,13 +300,27 @@ function planner(schedule, subs, week, vostfr) {
     calWeek = 0;
     load(dir);
   });
+  // Swipe the days (phone): next / previous week
+  let sx = null, sy = 0;
+  days.addEventListener("touchstart", (e) => ([sx, sy] = [e.touches[0].clientX, e.touches[0].clientY]), { passive: true });
+  days.addEventListener("touchend", (e) => {
+    if (sx === null) return;
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+    sx = null;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    navigator.vibrate?.(8);
+    (dx < 0 ? next : prev).click();
+  });
+
   box.reload = (newSubs, newVostfr) => {
     subs = newSubs;
     vostfr = newVostfr;
+    weeks.clear();
     return load(0);
   };
 
   show(schedule);
+  prefetch();
   return box;
 }
 
@@ -272,9 +333,28 @@ function weekDays(schedule, subs, week, vostfr) {
   const out = [];
   const now = Date.now() / 1000;
   const today = dayStartSec(now);
+  let quiet = null; // run of days without episode, shown on one line
   for (let d = 0; d < 7; d++) {
     const start = dayStartSec(week.from + d * 86400 + 3600); // +1 h: safe across DST changes
     const eps = schedule.filter((s) => dayStartSec(s.airingAt) === start);
+    if (!eps.length && start !== today) {
+      if (quiet && quiet.past === start < today) {
+        quiet.to = start;
+        quiet.row.querySelector(".cal-quiet-days").textContent = quietLabel(quiet.from, quiet.to);
+        continue;
+      }
+      const row = el("div", "cal-day quiet" + (start < today ? " past" : ""));
+      row.style.setProperty("--i", d);
+      const lbl = el("div", "cal-quiet-days");
+      lbl.textContent = quietLabel(start, start);
+      const none = el("div", "cal-quiet-none");
+      none.textContent = "Pas d'épisode";
+      row.append(lbl, none);
+      quiet = { from: start, to: start, past: start < today, row };
+      out.push(row);
+      continue;
+    }
+    quiet = null;
     const day = el("div", "cal-day" + (start === today ? " today" : "") + (eps.length ? "" : " quiet") + (start < today ? " past" : ""));
     day.style.setProperty("--i", d);
     const dl = el("div", "cal-date");
@@ -290,6 +370,40 @@ function weekDays(schedule, subs, week, vostfr) {
     out.push(day);
   }
   return out;
+}
+
+// "mar. 15" or "mar. 15 → jeu. 17"
+function quietLabel(from, to) {
+  const f = (sec) => new Date(sec * 1000).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" });
+  return from === to ? f(from) : `${f(from)} → ${f(to)}`;
+}
+
+// Above the week: today at a glance ("2 épisodes aujourd'hui, 1 déjà en VOSTFR"), or the next one
+function todayLine(schedule, subs, vostfr) {
+  if (!Object.keys(subs).length) return [];
+  const now = Date.now() / 1000;
+  const today = dayStartSec(now);
+  const eps = schedule.filter((s) => dayStartSec(s.airingAt) === today);
+  const name = (s) => subs[s.media.id]?.t || AL.title(s.media);
+  const icon = el("span", "cal-today-icon");
+  const text = el("div", "cal-today-text");
+  const b = el("b");
+  const small = el("small");
+  text.append(b, small);
+  if (eps.length) {
+    const out = eps.filter((s) => vostfr[s.media.id] && s.episode in vostfr[s.media.id].eps).length;
+    icon.append(lucide(out ? "play" : "tv", 16));
+    b.textContent = `${eps.length} épisode${eps.length > 1 ? "s" : ""} aujourd'hui`;
+    const names = eps.map(name).join(", ");
+    small.textContent = !out ? names : out === eps.length ? `Déjà en VOSTFR : ${names}` : `${out} déjà en VOSTFR · ${names}`;
+    if (out) icon.classList.add("ok");
+  } else {
+    const next = schedule.filter((s) => s.airingAt > now).sort((a, b) => a.airingAt - b.airingAt)[0];
+    icon.append(lucide("clock", 16));
+    b.textContent = "Rien aujourd'hui";
+    small.textContent = next ? `Prochain : ${name(next)}, ép. ${next.episode}, ${dayLabel(next.airingAt).toLowerCase()} à ${timeLabel(next.airingAt)}` : "Pas d'autre épisode cette semaine";
+  }
+  return [icon, text];
 }
 
 // One episode: Japanese time, then the French (VOSTFR on voiranime) state:
@@ -351,6 +465,7 @@ function subscriptions(media, subs, vostfr) {
   input.type = "search";
   input.placeholder = "Ajouter une série en cours ou annoncée…";
   search.append(lucide("plus", 15), input);
+  clearable(search);
   const results = el("div", "sub-results");
   let timer;
   input.addEventListener("input", () => {

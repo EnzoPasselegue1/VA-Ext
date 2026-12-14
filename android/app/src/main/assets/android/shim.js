@@ -158,7 +158,7 @@ function vaBack() {
     overlay.remove();
     return true;
   }
-  for (const id of ["back", "stats-back", "ach-back"]) {
+  for (const id of ["media-back", "back", "stats-back", "ach-back", "explore-back"]) {
     const b = document.getElementById(id);
     if (b && b.offsetParent) {
       b.click();

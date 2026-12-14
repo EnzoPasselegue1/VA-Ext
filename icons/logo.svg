@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fb923c"/><stop offset="1" stop-color="#c2410c"/></linearGradient>
+    <filter id="rough" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" seed="7" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="14"/>
+    </filter>
+  </defs>
+<rect width="512" height="512" rx="112" fill="url(#bg)"/>
+<g stroke="#0b0908" fill="#0b0908"><g filter="url(#rough)" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M96 150 L168 370 L232 150" stroke-width="46"/>
+    <path d="M268 370 L338 150 L410 370" stroke-width="46"/>
+    <path d="M298 300 L382 300" stroke-width="36"/>
+  </g>
+  <g filter="url(#rough)">
+    <path d="M160 368 q8 0 8 10 v70 a8 8 0 0 1 -16 0 v-70 q0 -10 8 -10z"/>
+    <path d="M226 165 q6 0 6 8 v40 a6 6 0 0 1 -12 0 v-40 q0 -8 6 -8z"/>
+    <path d="M404 362 q7 0 7 9 v96 a7 7 0 0 1 -14 0 v-96 q0 -9 7 -9z"/>
+    <path d="M276 362 q6 0 6 8 v44 a6 6 0 0 1 -12 0 v-44 q0 -8 6 -8z"/>
+    <path d="M340 304 q5 0 5 7 v54 a5 5 0 0 1 -10 0 v-54 q0 -7 5 -7z"/>
+    <circle cx="160" cy="476" r="7"/><circle cx="404" cy="492" r="6"/>
+    <circle cx="70" cy="140" r="9"/><circle cx="448" cy="210" r="6"/><circle cx="120" cy="420" r="5"/>
+  </g></g></svg>

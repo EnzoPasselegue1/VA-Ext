@@ -89,6 +89,51 @@ const AL = {
     return d.Page.media;
   },
 
+  // ---- Catalogue (Explorer screen, search) ----
+
+  LIGHT: `id format status episodes seasonYear averageScore genres countryOfOrigin
+    title { romaji english } coverImage { large color }`,
+
+  // One page of the catalogue. sort: TRENDING_DESC, POPULARITY_DESC, SCORE_DESC, SEARCH_MATCH…
+  // Japanese anime only, except for a search (voiranime also has Chinese ones).
+  async browse({ sort = "TRENDING_DESC", season, year, genre, search, page = 1 } = {}) {
+    const country = search ? undefined : "JP";
+    const d = await AL.gql(
+      `query($page:Int,$sort:[MediaSort],$season:MediaSeason,$year:Int,$genre:String,$search:String,$country:CountryCode){
+        Page(page:$page,perPage:24){pageInfo{hasNextPage}
+          media(type:ANIME,isAdult:false,sort:$sort,season:$season,seasonYear:$year,genre:$genre,search:$search,countryOfOrigin:$country,format_not_in:[MUSIC,MANGA,NOVEL,ONE_SHOT]){ ${AL.LIGHT} }}}`,
+      { page, sort: [search ? "SEARCH_MATCH" : sort], season, year, genre, search, country }
+    );
+    return { items: d.Page.media, more: d.Page.pageInfo.hasNextPage };
+  },
+
+  // Everything shown on a series sheet
+  async details(id) {
+    const d = await AL.gql(
+      `query($id:Int){Media(id:$id){ ${AL.LIGHT} description(asHtml:false) synonyms siteUrl bannerImage
+        nextAiringEpisode { airingAt episode } externalLinks { site type }
+        studios(isMain:true){ nodes { name } } relations { edges { relationType } } }}`,
+      { id }
+    );
+    return d.Media;
+  },
+
+  // Current anime season and year, as AniList names them
+  season(date = new Date()) {
+    return { season: ["WINTER", "SPRING", "SUMMER", "FALL"][Math.floor(date.getMonth() / 3)], year: date.getFullYear() };
+  },
+
+  GENRES: {
+    Action: "Action", Adventure: "Aventure", Comedy: "Comédie", Drama: "Drame", Fantasy: "Fantasy",
+    Romance: "Romance", "Slice of Life": "Tranche de vie", Mystery: "Mystère", Psychological: "Psychologique",
+    "Sci-Fi": "SF", Supernatural: "Surnaturel", Sports: "Sport", Horror: "Horreur", Thriller: "Thriller",
+    Mecha: "Mecha", Music: "Musique",
+  },
+
+  FORMATS: { TV: "Série", TV_SHORT: "Série courte", MOVIE: "Film", OVA: "OAV", ONA: "ONA", SPECIAL: "Spécial" },
+
+  STATUS: { RELEASING: "En diffusion", FINISHED: "Terminé", NOT_YET_RELEASED: "À venir", HIATUS: "En pause", CANCELLED: "Annulé" },
+
   // The AniList series matching a voiranime title (same title, any variant), or the best guess.
   async find(title) {
     const search = title.replace(/\s*\(?\b(VF|VOSTFR)\b\)?\s*$/i, "").trim();
@@ -157,6 +202,46 @@ const SUBS = {
   },
 };
 
+// "À voir" list, in chrome.storage.sync (synced between devices), one key per series
+// (an 8 KB limit applies to each key): "w:<anilist id>" →
+//   { t: title, r: romaji title, c: cover URL, n: episodes, y: year, a: added (ms),
+//     s: voiranime slug ("" = not found there, missing = not looked up yet) }
+// A series leaves the list by itself once an episode of it is opened (it is then "En cours").
+const WATCH = {
+  key: (id) => "w:" + id,
+
+  async all() {
+    const all = await chrome.storage.sync.get(null);
+    return Object.entries(all)
+      .filter(([k]) => k.startsWith("w:"))
+      .map(([k, v]) => ({ id: Number(k.slice(2)), ...v }))
+      .sort((a, b) => b.a - a.a);
+  },
+
+  async ids() {
+    return new Set((await WATCH.all()).map((w) => w.id));
+  },
+
+  async add(m) {
+    const item = { t: AL.title(m), r: m.title.romaji || "", c: m.coverImage?.large || "", n: m.episodes || 0, y: m.seasonYear || 0, a: Date.now() };
+    await chrome.storage.sync.set({ [WATCH.key(m.id)]: item });
+    WATCH.locate({ id: m.id, ...item }).catch(() => {});
+  },
+
+  remove: (id) => chrome.storage.sync.remove(WATCH.key(id)),
+
+  // Look the series up on voiranime (once), and remember its slug
+  async locate(w) {
+    if ("s" in w) return w.s;
+    const s = (await VOIR.findSlug(w)) || "";
+    const cur = (await chrome.storage.sync.get(WATCH.key(w.id)))[WATCH.key(w.id)];
+    if (cur) await chrome.storage.sync.set({ [WATCH.key(w.id)]: { ...cur, s } });
+    return s;
+  },
+
+  url: (w) => SUBS.url({ t: w.t, s: w.s }),
+};
+
 // When episodes are actually watchable in France, i.e. out in VOSTFR on voiranime.
 // background.js checks the series' voiranime page after each Japanese airing, and keeps in
 // chrome.storage.local "vostfr":
@@ -194,6 +279,27 @@ const VOIR = {
       }
     }
     return null;
+  },
+
+  // A series page: French summary (when it says more than "Saison 2 de …"), first and last episodes
+  async page(slug) {
+    const html = await VOIR.get(`${VOIR.ORIGIN}/anime/${slug}/`);
+    const m = html.match(/summary__content[^>]*>([\s\S]*?)<\/div>/);
+    const text = m ? VOIR.text(m[1]) : "";
+    let first = null, last = null;
+    const re = new RegExp(`href="(https://voiranime\\.cx/anime/${slug}/([^"/]+)/)"`, "g");
+    for (const [, url, ep] of html.matchAll(re)) {
+      const n = VOIR.episodeNumber(slug, ep);
+      if (isNaN(n)) continue;
+      if (!first || n < first.n) first = { n, url };
+      if (!last || n > last.n) last = { n, url };
+    }
+    return { summary: text.length > 80 ? text : "", first, last };
+  },
+
+  text(html) {
+    const d = new DOMParser().parseFromString(html.replace(/<br\s*\/?>/gi, "\n").replace(/<\/p>/gi, "\n"), "text/html");
+    return (d.body.textContent || "").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
   },
 
   // Highest episode listed on the series' page: { max, url }
