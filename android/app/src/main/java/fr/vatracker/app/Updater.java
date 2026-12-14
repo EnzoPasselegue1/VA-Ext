@@ -60,7 +60,7 @@ final class Updater {
     /** Network, not on the UI thread. null: up to date (or offline). */
     static Update latest(Context ctx) {
         try {
-            HttpURLConnection c = (HttpURLConnection) new URL(RELEASES).openConnection();
+            HttpURLConnection c = (HttpURLConnection) new URL(RELEASES).openConnection(Dns.proxy());
             c.setRequestProperty("Accept", "application/vnd.github+json");
             c.setRequestProperty("User-Agent", "VA-Tracker-Android");
             c.setConnectTimeout(15000);

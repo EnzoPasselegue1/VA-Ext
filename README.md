@@ -180,6 +180,9 @@ Google Drive avec le PC. Android 11 ou plus récent.
 
 - **📺** en haut ouvre voiranime dans l'appli : les épisodes regardés s'ajoutent tout seuls,
   le bouton **Passer l'opening** apparaît sur la vidéo, les pubs pop-up sont bloquées.
+- **Site bloqué par l'opérateur** : l'appli cherche elle-même l'adresse des sites chez Cloudflare
+  (DNS chiffré), donc voiranime s'ouvre sans rien régler. Si ce n'est pas le cas : ⚙ Réglages →
+  **voiranime ne s'ouvre pas ?**
 - **Reprendre** : le dernier anime regardé, avec un bouton pour lancer l'épisode suivant.
 - Barre du bas : En cours, Finis, Calendrier, Succès, Récap.
 - Gestes : tirer la liste vers le bas pour synchroniser, glisser un anime vers la droite

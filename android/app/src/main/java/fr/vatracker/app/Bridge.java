@@ -164,7 +164,7 @@ final class Bridge implements WebViewCompat.WebMessageListener {
         }
         net.execute(() -> {
             try {
-                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection(Dns.proxy());
                 c.setRequestProperty("User-Agent", WebSettings.getDefaultUserAgent(ctx));
                 c.setConnectTimeout(15000);
                 c.setReadTimeout(20000);
