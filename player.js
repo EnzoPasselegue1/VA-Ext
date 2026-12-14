@@ -313,4 +313,44 @@
     document.addEventListener("fullscreenchange", placeHost);
     document.addEventListener("webkitfullscreenchange", placeHost);
   }
+
+  // ---- Ad click-catchers ----
+  // Some players lay invisible layers over the video (empty divs, a transparent image), each
+  // opening an ad on the first tap and then going away: 3 layers = 3 taps before the episode
+  // starts. They are made to let taps through, so the first tap reaches the player.
+  setInterval(unblockPlayer, 700);
+
+  function unblockPlayer() {
+    const v = document.querySelector("video");
+    if (!v) return;
+    const box = v.getBoundingClientRect();
+    if (box.width < 50 || box.height < 50) return;
+    const x = Math.min(Math.max(box.left + box.width / 2, 0), innerWidth - 1);
+    const y = Math.min(Math.max(box.top + box.height / 2, 0), innerHeight - 1);
+    // Top to bottom; layers already let through are not listed again
+    for (const e of document.elementsFromPoint(x, y)) {
+      if (e === v || e.contains(v) || inPlayer(e, v)) return; // reached the player and its controls
+      if (host && host.contains(e)) continue;
+      if (isCatcher(e, box)) e.style.setProperty("pointer-events", "none", "important");
+    }
+  }
+
+  // Part of the player (controls, play button): shares a container with the video below <body>
+  function inPlayer(e, v) {
+    for (let a = e.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement)
+      if (a.contains(v)) return true;
+    return false;
+  }
+
+  // Empty (an empty div or a lone image), positioned, and covering most of the video. Real
+  // buttons have something inside (icon, text), and are left alone.
+  function isCatcher(e, box) {
+    if (e.children.length || e.textContent.trim()) return false;
+    const cs = getComputedStyle(e);
+    if (cs.position !== "absolute" && cs.position !== "fixed") return false;
+    const r = e.getBoundingClientRect();
+    const w = Math.min(r.right, box.right) - Math.max(r.left, box.left);
+    const h = Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top);
+    return w > 0 && h > 0 && w * h >= 0.5 * box.width * box.height;
+  }
 })();
