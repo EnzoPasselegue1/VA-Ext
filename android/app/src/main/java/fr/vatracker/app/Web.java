@@ -118,6 +118,17 @@ final class Web {
                     + "const wake = (playing) => (e) => { if (e.target instanceof HTMLVideoElement) window.top.postMessage({ vaWake: playing }, '*'); };\n"
                     + "document.addEventListener('playing', wake(true), true);\n"
                     + "for (const t of ['pause', 'ended', 'emptied']) document.addEventListener(t, wake(false), true);\n"
+                    // Chromecast (Caster.java): the episode's address (JW Player's HLS list, or the
+                    // <video> file), and where it is; and pause when the TV takes over.
+                    + "const castInfo = () => { const x = document.querySelector('video'); if (!x) return;"
+                    + " let url = null, type = null;"
+                    + " try { if (window.jwplayer) { const it = jwplayer().getPlaylistItem(); url = it.file; type = it.type || null; } } catch (e) {}"
+                    + " if (!url && /^https?:/.test(x.currentSrc || '')) url = x.currentSrc;"
+                    + " if (!url || (x.duration && x.duration < 300)) return;"
+                    + " window.top.postMessage({ vaCast: { url: new URL(url, location.href).href, type, time: x.currentTime || 0 } }, '*'); };\n"
+                    + "for (const t of ['playing', 'pause', 'seeked']) document.addEventListener(t, (e) => { if (e.target instanceof HTMLVideoElement) castInfo(); }, true);\n"
+                    + "window.addEventListener('message', (e) => { if (e.data && e.data.vaCastPause) {"
+                    + " try { if (window.jwplayer) jwplayer().pause(true); } catch (_) {} const x = document.querySelector('video'); if (x) x.pause(); } });\n"
                     + "})();";
         }
         return playerScript;

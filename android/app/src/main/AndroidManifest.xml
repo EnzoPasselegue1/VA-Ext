@@ -12,6 +12,11 @@
         android:theme="@style/Theme.VA"
         android:supportsRtl="false">
 
+        <!-- Chromecast (Caster.java) -->
+        <meta-data
+            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
+            android:value="fr.vatracker.app.CastOptionsProvider" />
+
         <!-- The popup of the extension, full screen -->
         <activity
             android:name=".MainActivity"

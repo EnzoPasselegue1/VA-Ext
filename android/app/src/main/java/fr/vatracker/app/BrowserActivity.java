@@ -34,6 +34,7 @@ public class BrowserActivity extends Activity {
     private View fullscreen;
     private WebChromeClient.CustomViewCallback fullscreenDone;
     private long lastBlockedToast;
+    private Caster caster;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -58,15 +59,24 @@ public class BrowserActivity extends Activity {
                 (view, message, origin, isMainFrame, reply) -> {
                     if (isMainFrame) runOnUiThread(() -> keepScreenOn("true".equals(message.getData())));
                 });
+        // Chromecast: the players post { vaCast } (their video address) the same way
+        caster = new Caster(this, web, root);
+        WebViewCompat.addWebMessageListener(web, "VACast", Web.VOIRANIME_ORIGINS,
+                (view, message, origin, isMainFrame, reply) -> {
+                    if (isMainFrame) runOnUiThread(() -> caster.onMedia(message.getData()));
+                });
         WebViewCompat.addDocumentStartJavaScript(web,
                 "if (window.top === window && typeof VAWake !== 'undefined') window.addEventListener('message', (e) => {"
-                        + " if (e.data && typeof e.data.vaWake === 'boolean') VAWake.postMessage(String(e.data.vaWake)); });",
+                        + " if (!e.data) return;"
+                        + " if (typeof e.data.vaWake === 'boolean') VAWake.postMessage(String(e.data.vaWake));"
+                        + " if (e.data.vaCast && typeof VACast !== 'undefined') VACast.postMessage(JSON.stringify(e.data.vaCast)); });",
                 Web.VOIRANIME_ORIGINS);
 
         web.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageStarted(WebView v, String url, Bitmap favicon) {
                 keepScreenOn(false); // new page: no video playing yet
+                caster.onPage();
             }
 
             @Override
@@ -168,8 +178,15 @@ public class BrowserActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        caster.start();
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
+        caster.stop();
         CookieManager.getInstance().flush();
     }
 
