@@ -15,6 +15,9 @@ public class App extends Application {
     public void onCreate() {
         super.onCreate();
         Store.init(this);
+        boolean debuggable = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        // voiranime blocked by the provider's DNS: the app looks addresses up at Cloudflare (Dns.java)
+        Dns.start(debuggable);
         // Test builds: pages inspectable from the computer (chrome://inspect)
         if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0)
             android.webkit.WebView.setWebContentsDebuggingEnabled(true);

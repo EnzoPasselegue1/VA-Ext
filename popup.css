@@ -358,20 +358,15 @@ footer {
 }
 .ghost:hover { background: var(--glass-hover); color: var(--accent-text); }
 
-/* DNS help (footer button) */
-.dns-box {
-  margin: 0 14px 10px; padding: 12px 14px; border-radius: 14px; font-size: 12px; line-height: 1.45;
-  background: var(--glass); border: 1px solid var(--glass-border);
-}
-.dns-title { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-weight: 700; font-size: 13px; color: var(--accent-text); }
-.dns-box p { margin: 0 0 6px; }
-.dns-box ol { margin: 0 0 6px; padding-left: 18px; }
-.dns-note { color: var(--muted); font-size: 11.5px; }
-.dns-box .ghost { margin-top: 2px; border: 1px solid var(--glass-border); }
+/* Footer: compact Exporter / Importer (labels in the tooltip) */
+footer .icon-only { padding: 6px 8px; }
+footer .icon-only .lbl { display: none; }
+.dns-btn { white-space: nowrap; }
 
 /* Google Drive sync (footer, left) */
 .cloud { margin-right: auto; display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
-.cloud .ghost { padding: 6px 10px; white-space: nowrap; }
+.cloud .ghost { padding: 6px 10px; white-space: nowrap; min-width: 0; }
+.cloud .ghost span { overflow: hidden; text-overflow: ellipsis; }
 .cloud .ghost.on { color: #86efac; }
 .cloud .ghost.err { color: #fca5a5; }
 .cloud .ghost.busy svg { animation: spin 1s linear infinite; }
@@ -1075,7 +1070,7 @@ a.cal-ep:hover { background: var(--glass-hover); border-color: rgba(251, 146, 60
 .detail-bell-text { font-size: 11px; color: var(--muted); margin-top: 2px; }
 
 /* ---- Google sync invite (not connected) ---- */
-.cloud-invite .ach-modal-box { gap: 12px; padding: 28px 22px 16px; max-width: 360px; }
+.cloud-invite .ach-modal-box, .dns-modal .ach-modal-box { gap: 12px; padding: 28px 22px 16px; max-width: 360px; }
 .invite-icon {
   display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; color: #fff;
   background: linear-gradient(145deg, #fb923c, #ea580c); box-shadow: 0 8px 24px rgba(234, 88, 12, .5);
@@ -1085,3 +1080,27 @@ a.cal-ep:hover { background: var(--glass-hover); border-color: rgba(251, 146, 60
 .invite-btns .btn { padding: 10px 14px; white-space: nowrap; }
 .invite-btns .btn.ghost { background: var(--glass); border: 1px solid var(--glass-border); color: var(--text); }
 .invite-never { border: 0; background: none; color: var(--muted); font-size: 11px; cursor: pointer; text-decoration: underline; }
+
+/* ---- DNS help window ---- */
+.dns-modal .ach-modal-box { max-height: calc(100vh - 40px); overflow-y: auto; }
+.dns-steps { list-style: none; margin: 2px 0 0; padding: 0; width: 100%; text-align: left; display: grid; gap: 8px; }
+.dns-steps li {
+  display: flex; gap: 10px; align-items: flex-start; padding: 9px 11px; border-radius: 12px;
+  background: var(--glass); border: 1px solid var(--glass-border); font-size: 12.5px; line-height: 1.45;
+}
+.dns-steps b { color: var(--accent-text); }
+.dns-n {
+  flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%;
+  background: linear-gradient(145deg, #fb923c, #ea580c); color: #fff; font-size: 11px; font-weight: 800;
+}
+.dns-copy {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; margin-top: 7px;
+  padding: 8px 10px; border-radius: 10px; cursor: pointer; font: inherit; color: var(--text);
+  background: rgba(0, 0, 0, .35); border: 1px dashed rgba(251, 146, 60, .6);
+}
+.dns-copy code { font: 700 14px ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .02em; color: #fff; user-select: all; }
+.dns-copy-lbl { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 700; color: var(--accent-text); }
+.dns-copy.done { border-style: solid; border-color: rgba(134, 239, 172, .7); }
+.dns-copy.done .dns-copy-lbl { color: #86efac; }
+.dns-note { color: var(--muted); font-size: 11px; line-height: 1.45; }
+.dns-note b { color: var(--text); font-weight: 600; }

@@ -1067,16 +1067,97 @@ document.getElementById("export").addEventListener("click", async () => {
   URL.revokeObjectURL(a.href);
 });
 
-// DNS help: voiranime blocked by the internet provider → Cloudflare secure DNS in the browser
-document.getElementById("dns-help").addEventListener("click", () => {
-  const box = document.getElementById("dns-box");
-  box.hidden = !box.hidden;
-  if (!box.hidden) box.scrollIntoView({ behavior: "smooth", block: "nearest" });
-});
-document.getElementById("dns-open").addEventListener("click", () => {
-  // chrome:// also opens the settings in Edge, Brave and Opera
-  chrome.tabs.create({ url: "chrome://settings/security" });
-});
+// DNS help: voiranime blocked by the internet provider → Cloudflare's DNS. In a window, with
+// the steps for the browser (extension) or for Android's private DNS (app, html.mobile).
+document.getElementById("dns-help").addEventListener("click", () => dnsHelp());
+
+function dnsHelp() {
+  const phone = document.documentElement.classList.contains("mobile");
+  const overlay = el("div", "ach-modal dns-modal");
+  const box = el("div", "ach-modal-box");
+  const icon = el("div", "invite-icon");
+  icon.append(lucide("globe", 32));
+  const name = el("div", "ach-modal-name");
+  name.textContent = "voiranime ne s'ouvre pas ?";
+  const desc = el("div", "invite-text");
+  desc.textContent = phone
+    ? "L'appli contourne déjà le blocage des opérateurs toute seule. Si voiranime ne s'ouvre toujours pas, passe ton téléphone sur le DNS gratuit de Cloudflare : ça prend une minute, en Wi-Fi comme en 4G/5G."
+    : "Ton opérateur ou ta box bloque sûrement le site. Passe ton navigateur sur le DNS gratuit de Cloudflare : ça prend une minute.";
+
+  const steps = el("ol", "dns-steps");
+  const value = phone ? "one.one.one.one" : "1.1.1.1";
+  const list = phone
+    ? [
+        "Ouvre les <b>paramètres réseau</b> (bouton ci-dessous). Samsung : <b>Connexions → Autres paramètres de connexion</b>.",
+        "Touche <b>DNS privé</b>, puis <b>Nom d'hôte du fournisseur de DNS privé</b>.",
+        "Écris l'adresse ci-dessous, puis <b>Enregistrer</b> :",
+        "Reviens ici et rouvre voiranime.",
+      ]
+    : [
+        "Ouvre les <b>réglages de sécurité</b> du navigateur (bouton ci-dessous).",
+        "Active <b>Utiliser un DNS sécurisé</b>.",
+        "Dans la liste, choisis <b>Cloudflare (1.1.1.1)</b>.",
+        "Recharge voiranime.",
+      ];
+  list.forEach((html, i) => {
+    const li = el("li");
+    const n = el("span", "dns-n");
+    n.textContent = i + 1;
+    const t = el("span");
+    t.innerHTML = html;
+    li.append(n, t);
+    if (phone && i === 2) t.append(copyChip(value));
+    steps.append(li);
+  });
+
+  const close = el("button", "btn ghost");
+  close.textContent = "Fermer";
+  const open = el("button", "btn primary");
+  open.append(lucide("external-link", 14), phone ? "Paramètres réseau" : "Ouvrir les réglages");
+  const btns = el("div", "invite-btns");
+  btns.append(close, open);
+  box.append(icon, name, desc, steps, btns);
+  if (!phone) {
+    const note = el("div", "dns-note");
+    note.innerHTML = "Edge : <b>Paramètres → Confidentialité, recherche et services → Sécurité</b>. "
+      + "Pour tout l'ordinateur : DNS <b>1.1.1.1</b> et <b>1.0.0.1</b> dans les réglages réseau de Windows ou du Mac.";
+    box.append(note);
+  }
+  overlay.append(box);
+  const remove = () => overlay.remove();
+  overlay.addEventListener("click", (e) => e.target === overlay && remove());
+  close.addEventListener("click", remove);
+  open.addEventListener("click", () =>
+    // chrome:// also opens the settings in Edge, Brave and Opera; va: is the app's (Bridge.java)
+    chrome.tabs.create({ url: phone ? "va:network-settings" : "chrome://settings/security" })
+  );
+  document.body.append(overlay);
+}
+
+// The value to type, with a button that copies it
+function copyChip(text) {
+  const chip = el("button", "dns-copy");
+  const code = el("code");
+  code.textContent = text;
+  const label = el("span", "dns-copy-lbl");
+  const show = (done) => {
+    label.replaceChildren(lucide(done ? "check" : "copy", 13), done ? "Copié" : "Copier");
+    chip.classList.toggle("done", done);
+  };
+  show(false);
+  chip.append(code, label);
+  chip.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      show(true);
+      setTimeout(() => show(false), 2000);
+    } catch {
+      // no clipboard: select the text so it can be copied by hand
+      getSelection().selectAllChildren(code);
+    }
+  });
+  return chip;
+}
 
 document.getElementById("import").addEventListener("change", async (e) => {
   const file = e.target.files[0];
