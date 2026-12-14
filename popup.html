@@ -12,14 +12,16 @@
       <div class="brand">
         <img class="logo" src="icons/icon128.png" alt="">
         <h1>Mes animes</h1>
-        <a class="site-link" href="https://voiranime.cx/" target="_blank" title="Ouvrir voiranime.cx">voiranime.cx<span data-icon="external-link" data-size="12"></span></a>
+        <a class="site-link icon-btn brand-btn" href="https://voiranime.cx/" target="_blank" title="Ouvrir voiranime.cx"><span data-icon="tv" data-size="17"></span></a>
+        <button id="open-explore" class="icon-btn brand-btn" title="Explorer le catalogue"><span data-icon="compass" data-size="17"></span></button>
         <button id="open-ach" class="icon-btn brand-btn" title="Succès"><span data-icon="trophy" data-size="17"></span></button>
         <button id="open-stats" class="icon-btn brand-btn" title="Récap"><span data-icon="chart-column" data-size="17"></span></button>
       </div>
       <div class="tabs">
         <button data-tab="progress" class="active">En cours</button>
+        <button data-tab="towatch">À voir</button>
         <button data-tab="finished">Finis</button>
-        <button data-tab="calendar"><span data-icon="calendar" data-size="13"></span>Calendrier</button>
+        <button data-tab="calendar" class="tab-icon" title="Calendrier des sorties"><span data-icon="calendar" data-size="15"></span><span class="tab-lbl">Calendrier</span></button>
       </div>
       <label class="search">
         <span data-icon="search" data-size="15"></span>
@@ -72,12 +74,31 @@
     <main id="ach-body"></main>
   </section>
 
+  <!-- Screen 5: the catalogue (catalog.js) -->
+  <section id="explore" hidden>
+    <header class="detail-bar">
+      <button id="explore-back" class="icon-btn" title="Retour"><span data-icon="arrow-left" data-size="18"></span></button>
+      <span>Explorer</span>
+    </header>
+    <main id="explore-body"></main>
+  </section>
+
+  <!-- Screen 6: one series of the catalogue (catalog.js) -->
+  <section id="media" hidden>
+    <header class="detail-bar">
+      <button id="media-back" class="icon-btn" title="Retour"><span data-icon="arrow-left" data-size="18"></span></button>
+      <span>Fiche</span>
+    </header>
+    <main id="media-body"></main>
+  </section>
+
   <script src="icons.js"></script>
   <script src="storage.js"></script>
   <script src="achievements.js"></script>
   <script src="coins.js"></script>
   <script src="anilist.js"></script>
   <script src="calendar.js"></script>
+  <script src="catalog.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

@@ -1,10 +1,11 @@
 // Phone interface of the Android app, on top of the extension's popup (popup.js stays as is):
-// - bottom navigation bar (En cours, Finis, Calendrier, Succès, Récap) and a lighter header;
+// - bottom navigation bar (Ma liste, Explorer, Calendrier, Succès, Récap) and a lighter header;
+//   "Ma liste" keeps the popup's En cours / À voir / Finis tabs at the top;
 // - Réglages sheet (Google Drive, Exporter, Importer) instead of the footer;
 // - "Reprendre" card: the last series watched, with a button to play the next episode;
 // - covers from AniList when there is none (they aren't synced), grid view of posters;
-// - gestures: pull down to sync, swipe a series (right: favorite, left: finished), vibrations,
-//   screen transitions.
+// - gestures: pull down to sync, swipe the list sideways to go En cours ⇄ À voir ⇄ Finis,
+//   vibrations, screen transitions.
 // Run once by Web.java's app script, after popup.js. Replaces some of popup.js's functions
 // (renderHome, row, cover) by wrappers: popup.js calls them by name.
 
@@ -21,7 +22,8 @@ function vaMobile() {
     list: '<path d="M3 12h.01" /> <path d="M3 18h.01" /> <path d="M3 6h.01" /> <path d="M8 12h13" /> <path d="M8 18h13" /> <path d="M8 6h13" />',
   });
 
-  const sections = { home: homeEl, detail: detailEl, stats: statsEl, ach: achEl };
+  const sections = { home: homeEl, detail: detailEl, stats: statsEl, ach: achEl, explore: exploreEl, media: mediaEl };
+  const LISTS = ["progress", "towatch", "finished"];
   let view = localStorage.getItem("va:view") || "list"; // "list" | "grid"
 
   // ---- Header: logo + title, voiranime and Réglages buttons ----
@@ -62,8 +64,8 @@ function vaMobile() {
   const ind = el("span", "m-ind");
   nav.append(ind);
   const TABS = [
-    ["progress", "tv-minimal-play", "En cours"],
-    ["finished", "circle-check-big", "Finis"],
+    ["progress", "tv-minimal-play", "Ma liste"],
+    ["explore", "compass", "Explorer"],
     ["calendar", "calendar", "Calendrier"],
     ["ach", "trophy", "Succès"],
     ["stats", "chart-column", "Récap"],
@@ -84,11 +86,18 @@ function vaMobile() {
     buzz();
     if (id === "ach") return showAchievements();
     if (id === "stats") return showStats();
-    if (!homeEl.hidden && tab === id) return window.scrollTo({ top: 0, behavior: "smooth" });
-    if (homeEl.hidden) {
-      detailEl.hidden = statsEl.hidden = achEl.hidden = true;
-      homeEl.hidden = false;
+    if (id === "explore") {
+      if (!exploreEl.hidden) return window.scrollTo({ top: 0, behavior: "smooth" });
+      return showExplore();
     }
+    // Ma liste: back to the list tab it was on (En cours, À voir or Finis)
+    if (id === "progress" && LISTS.includes(tab)) {
+      if (!homeEl.hidden) return window.scrollTo({ top: 0, behavior: "smooth" });
+      showHome();
+      return window.scrollTo(0, 0);
+    }
+    if (!homeEl.hidden && tab === id) return window.scrollTo({ top: 0, behavior: "smooth" });
+    screen(homeEl);
     document.querySelector(`.tabs button[data-tab="${id}"]`).click(); // sets tab, renders
     window.scrollTo(0, 0);
   }
@@ -97,7 +106,8 @@ function vaMobile() {
     if (!achEl.hidden) return "ach";
     if (!statsEl.hidden) return "stats";
     if (!detailEl.hidden && detailFrom === "stats") return "stats";
-    return tab;
+    if (!exploreEl.hidden || (!mediaEl.hidden && mediaFrom === "explore")) return "explore";
+    return tab === "calendar" && !homeEl.hidden ? "calendar" : "progress";
   }
 
   function syncNav() {
@@ -121,7 +131,7 @@ function vaMobile() {
       const sec = sections[now];
       sec.classList.remove("m-in", "m-in-side");
       void sec.offsetWidth;
-      sec.classList.add(now === "detail" ? "m-in-side" : "m-in");
+      sec.classList.add(now === "detail" || now === "media" ? "m-in-side" : "m-in");
       shown = now;
     }
     syncNav();
@@ -205,25 +215,31 @@ function vaMobile() {
       closeSheet();
       return true;
     }
+    if (!exploreEl.hidden) {
+      go("progress");
+      return true;
+    }
     return back();
   };
 
   // ---- Covers: AniList when the series has none (covers aren't synced) ----
 
   const coverCache = new Map();
+  const coverKnown = new Map(); // slug → URL, once found: drawn at once, without waiting
   let queue = Promise.resolve();
   function alCover(anime) {
     const key = "mcover:" + anime.slug;
     if (!coverCache.has(key)) {
       coverCache.set(key, (async () => {
         const c = (await chrome.storage.local.get(key))[key];
-        if (c && (c.url || Date.now() - c.at < 7 * 86400e3)) return c.url;
+        if (c && (c.url || Date.now() - c.at < 7 * 86400e3)) return coverKnown.set(anime.slug, c.url), c.url;
         // One AniList request at a time (rate limit)
         const job = queue.then(async () => {
           try {
             const m = await AL.find(anime.title);
             const url = (m && m.coverImage && m.coverImage.large) || "";
             await chrome.storage.local.set({ [key]: { url, at: Date.now() } });
+            coverKnown.set(anime.slug, url);
             return url;
           } catch {
             return "";
@@ -236,10 +252,16 @@ function vaMobile() {
     return coverCache.get(key);
   }
   const coverUrl = (anime) => (anime.cover && anime.cover.startsWith("data:") ? Promise.resolve(anime.cover) : alCover(anime));
+  const coverNow = (anime) => (anime.cover && anime.cover.startsWith("data:") ? anime.cover : coverKnown.get(anime.slug));
 
   const baseCover = cover;
   cover = function (anime, size) {
     const node = baseCover(anime, size);
+    if (node.tagName !== "IMG" && coverKnown.get(anime.slug)) {
+      const img = el("img", node.className.replace("placeholder", "").trim());
+      img.src = coverKnown.get(anime.slug);
+      return img;
+    }
     if (node.tagName !== "IMG") {
       alCover(anime).then((url) => {
         if (!url) return;
@@ -255,20 +277,48 @@ function vaMobile() {
 
   let renderToken = 0;
   const baseRender = renderHome;
+  // popup.js already started drawing the list, in its extension layout (no grid, no
+  // "Reprendre"): hidden until the phone version below is ready, instead of flashing
+  listEl.style.visibility = "hidden";
+  let resumeShown = false; // the card's entrance animation, the first time only
   renderHome = async function () {
     const mine = ++renderToken;
+    // Read before drawing: the "Reprendre" card goes in with the list, in the same frame
+    // (added afterwards, it pushed the list down a moment after it appeared)
+    const all = await VA.all();
     await baseRender();
     if (mine !== renderToken) return;
-    const lists = tab !== "calendar";
-    tools.classList.toggle("no-toggle", !lists);
+    const lists = LISTS.includes(tab);
+    document.documentElement.classList.toggle("m-cal", tab === "calendar");
+    tools.classList.toggle("no-toggle", tab === "calendar");
+    moveTabsInd();
     listEl.classList.toggle("m-grid", lists && view === "grid");
     if (tab !== "progress" || searchEl.value.trim() || filter !== "all") return;
-    const next = (await VA.all()).filter((a) => !a.finished).sort((a, b) => b.updatedAt - a.updatedAt)[0];
-    if (!next || mine !== renderToken) return;
+    const next = all.filter((a) => !a.finished).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    if (!next) return;
     listEl.querySelector(".m-resume")?.remove();
-    listEl.prepend(resumeCard(next));
+    const card = resumeCard(next);
+    if (resumeShown) card.style.animation = "none";
+    resumeShown = true;
+    listEl.prepend(card);
   };
-  searchEl.addEventListener("input", () => setTimeout(() => listEl.classList.toggle("m-grid", tab !== "calendar" && view === "grid")));
+  // Changing list tab: the old list stays hidden until the new one is drawn (else "En cours" and
+  // its "Reprendre" card showed a moment in "À voir"), then the new one slides in from its side
+  const baseWrapped = renderHome;
+  let shownTab = tab;
+  renderHome = async function () {
+    const from = shownTab;
+    const swap = from !== tab && LISTS.includes(from) && LISTS.includes(tab);
+    shownTab = tab;
+    if (swap) listEl.style.opacity = "0";
+    await baseWrapped();
+    listEl.style.visibility = listEl.style.opacity = "";
+    if (!swap) return;
+    listEl.classList.remove("m-from-left", "m-from-right", "m-back");
+    void listEl.offsetWidth;
+    listEl.classList.add(LISTS.indexOf(tab) > LISTS.indexOf(from) ? "m-from-right" : "m-from-left");
+  };
+  searchEl.addEventListener("input", () => setTimeout(() => listEl.classList.toggle("m-grid", LISTS.includes(tab) && view === "grid")));
 
   function resumeCard(a) {
     const last = VA.lastWatched(a);
@@ -278,11 +328,13 @@ function vaMobile() {
     const card = el("div", "m-resume");
     const bg = el("div", "m-resume-bg");
     const poster = el("div", "m-resume-cover");
-    coverUrl(a).then((url) => {
+    const setCover = (url) => {
       if (!url) return;
       bg.style.backgroundImage = poster.style.backgroundImage = `url("${url}")`;
       card.classList.add("has-cover");
-    });
+    };
+    if (coverNow(a)) setCover(coverNow(a));
+    else coverUrl(a).then(setCover);
     const body = el("div", "m-resume-body");
     const kicker = el("div", "m-kicker");
     kicker.append(lucide("play", 11), "Reprendre");
@@ -317,7 +369,30 @@ function vaMobile() {
 
   const baseRow = row;
   row = function (anime) {
-    return view === "grid" ? posterCard(anime) : swipeable(baseRow(anime), anime);
+    return view === "grid" ? posterCard(anime) : baseRow(anime);
+  };
+
+  // "À voir" (catalog.js) in the same grid as En cours / Finis
+  const baseWatchRow = watchRow;
+  watchRow = function (w, i, still) {
+    if (view !== "grid") return baseWatchRow(w, i, still);
+    const card = el("div", "m-poster");
+    card.dataset.wl = w.id;
+    if (still) card.style.animation = "none";
+    const art = el("div", "m-poster-art");
+    if (w.c) {
+      const img = el("img", "cover");
+      img.src = w.c;
+      art.append(img);
+    } else art.append(baseCover({}, 26));
+    const badge = el("span", "m-poster-ep" + (w.s ? " ok" : ""));
+    badge.textContent = !("s" in w) ? "…" : w.s ? "VOSTFR" : "Pas dispo";
+    art.append(badge);
+    const t = el("div", "m-poster-title");
+    t.textContent = w.t;
+    card.append(art, t);
+    card.addEventListener("click", () => showMedia(w.id, "home"));
+    return card;
   };
 
   function posterCard(a) {
@@ -338,56 +413,65 @@ function vaMobile() {
     return card;
   }
 
-  // Swipe right: favorite, swipe left: finished / back to "en cours"
-  function swipeable(node, a) {
-    const wrap = el("div", "m-swipe");
-    const fav = el("div", "m-act m-act-fav");
-    fav.append(lucide("star", 20), a.favorite ? "Retirer" : "Favori");
-    const done = el("div", "m-act m-act-done");
-    done.append(a.finished ? "En cours" : "Terminé", lucide(a.finished ? "rotate-ccw" : "circle-check-big", 20));
-    wrap.append(fav, done, node);
-    let x0 = 0, y0 = 0, dx = 0, mode = null, armed = false;
-    node.addEventListener("touchstart", (e) => {
-      x0 = e.touches[0].clientX;
-      y0 = e.touches[0].clientY;
-      dx = 0;
-      mode = null;
-      armed = false;
-      node.style.transition = "none";
-    }, { passive: true });
-    node.addEventListener("touchmove", (e) => {
-      const mx = e.touches[0].clientX - x0, my = e.touches[0].clientY - y0;
-      if (!mode) mode = Math.abs(mx) > 12 && Math.abs(mx) > Math.abs(my) * 1.4 ? "x" : Math.abs(my) > 10 ? "y" : null;
-      if (mode !== "x") return;
-      e.preventDefault();
-      dx = mx;
-      node.style.transform = `translateX(${dx}px)`;
-      wrap.classList.toggle("right", dx > 0);
-      wrap.classList.toggle("left", dx < 0);
-      const now = Math.abs(dx) > 90;
-      if (now !== armed) {
-        armed = now;
-        wrap.classList.toggle("armed", armed);
-        if (armed) buzz(15);
-      }
-    }, { passive: false });
-    node.addEventListener("touchend", async () => {
-      node.style.transition = "";
-      if (mode !== "x") return;
-      // no click after a swipe
-      node.addEventListener("click", (e) => e.stopPropagation(), { capture: true, once: true });
-      if (!armed) {
-        node.style.transform = "";
-        return;
-      }
-      node.style.transform = `translateX(${dx > 0 ? "110%" : "-110%"})`;
-      if (dx > 0) a.favorite = !a.favorite;
-      else a.finished = !a.finished;
-      await VA.save(a, dx < 0);
-      setTimeout(renderHome, 220);
-    });
-    return wrap;
+  // ---- Swipe the list sideways: En cours ⇄ À voir ⇄ Finis ----
+
+  // Sliding pill under the active tab (instead of each button lighting up), follows the finger
+  const tabsBar = $(".tabs");
+  const tabsInd = el("span", "m-tabs-ind");
+  tabsBar.prepend(tabsInd);
+  function moveTabsInd(drag = 0) {
+    const b = tabsBar.querySelector(`button[data-tab="${LISTS.includes(tab) ? tab : "progress"}"]`);
+    if (!b || !b.offsetWidth) return;
+    const x = b.offsetLeft - Math.max(-1, Math.min(1, drag / innerWidth)) * b.offsetWidth;
+    tabsInd.style.width = b.offsetWidth + "px";
+    tabsInd.style.transform = `translateX(${x}px)`;
+    tabsInd.classList.toggle("drag", !!drag);
   }
+  new ResizeObserver(() => moveTabsInd()).observe(tabsBar);
+  tabsBar.addEventListener("click", () => setTimeout(() => moveTabsInd()));
+
+  let tx = null, ty = 0, tdx = 0, tmode = null;
+  // On the whole screen: a short list leaves empty space below it
+  document.addEventListener("touchstart", (e) => {
+    // Not on what scrolls sideways itself (carousels, filter chips), the search field, the bars
+    const own = e.target.closest(".hl-row, .chips, input, .m-sheet, .m-nav");
+    tx = homeEl.hidden || !LISTS.includes(tab) || own ? null : e.touches[0].clientX;
+    ty = e.touches[0].clientY;
+    tdx = 0;
+    tmode = null;
+  }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    if (tx === null) return;
+    const dx = e.touches[0].clientX - tx, dy = e.touches[0].clientY - ty;
+    if (!tmode) tmode = Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.4 ? "x" : Math.abs(dy) > 10 ? "y" : null;
+    if (tmode !== "x") return;
+    const i = LISTS.indexOf(tab);
+    const edge = (dx > 0 && i === 0) || (dx < 0 && i === LISTS.length - 1);
+    tdx = edge ? dx * 0.2 : dx; // resistance at the first and last tab
+    listEl.classList.remove("m-back", "m-from-left", "m-from-right");
+    listEl.classList.add("m-drag");
+    listEl.style.transform = `translateX(${tdx * 0.6}px)`;
+    listEl.style.opacity = 1 - Math.min(0.5, Math.abs(tdx) / 600);
+    moveTabsInd(tdx);
+  }, { passive: true });
+  const endSwipe = () => {
+    if (tx === null) return;
+    tx = null;
+    if (tmode !== "x") return;
+    listEl.classList.remove("m-drag");
+    const i = LISTS.indexOf(tab);
+    const to = tdx < -70 ? i + 1 : tdx > 70 ? i - 1 : i;
+    listEl.style.transform = listEl.style.opacity = "";
+    if (to === i || to < 0 || to >= LISTS.length) {
+      moveTabsInd();
+      return listEl.classList.add("m-back");
+    }
+    buzz();
+    document.querySelector(`.tabs button[data-tab="${LISTS[to]}"]`).click(); // sets tab, renders (and slides in)
+  };
+  document.addEventListener("touchend", endSwipe);
+  document.addEventListener("touchcancel", endSwipe);
+  listEl.addEventListener("animationend", () => listEl.classList.remove("m-from-left", "m-from-right"));
 
   // ---- Pull down to sync ----
 

@@ -22,10 +22,13 @@ document.querySelectorAll(".tabs button").forEach((btn) =>
     document.querySelectorAll(".tabs button").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     tab = btn.dataset.tab;
+    // The setting, under "En cours" only (in the app, it is in the Réglages sheet)
+    if (!autoplayRow.closest(".m-sheet")) autoplayRow.hidden = tab !== "progress";
     renderHome();
   })
 );
 searchEl.addEventListener("input", renderHome);
+clearable(searchEl.closest(".search"));
 document.getElementById("back").addEventListener("click", () =>
   detailFrom === "stats" ? showStats() : showHome()
 );
@@ -34,13 +37,15 @@ document.getElementById("stats-back").addEventListener("click", showHome);
 document.getElementById("open-ach").addEventListener("click", showAchievements);
 document.getElementById("ach-back").addEventListener("click", showHome);
 
+// Show one screen (the <section>s of popup.html), hide the others
+function screen(node) {
+  for (const s of document.querySelectorAll("body > section")) s.hidden = s !== node;
+}
+
 // ---- Screen 1: series list ----
 
 function showHome() {
-  detailEl.hidden = true;
-  statsEl.hidden = true;
-  achEl.hidden = true;
-  homeEl.hidden = false;
+  screen(homeEl);
   renderHome();
 }
 
@@ -53,6 +58,12 @@ async function renderHome() {
     return renderCalendar(listEl);
   }
   const q = searchEl.value.trim().toLowerCase();
+  // À voir tab: the series to watch (catalog.js)
+  if (tab === "towatch") {
+    filtersEl.hidden = true;
+    await renderToWatch(listEl, q);
+    return catalogHint(q);
+  }
   const all = await VA.all();
   renderFilters(all);
   const animes = all
@@ -64,6 +75,10 @@ async function renderHome() {
 
   listEl.replaceChildren();
   if (!animes.length) {
+    if (q) {
+      listEl.append(noMatch("Pas dans ta liste."));
+      return catalogHint(q);
+    }
     listEl.append(
       empty(
         q ? "search" : filter !== "all" ? "tag" : tab === "finished" ? "circle-check-big" : "popcorn",
@@ -79,6 +94,7 @@ async function renderHome() {
     return;
   }
   animes.forEach((a) => listEl.append(row(a)));
+  catalogHint(q);
 }
 
 function matchesFilter(anime) {
@@ -149,10 +165,7 @@ async function showDetail(slug, from = detailFrom) {
   detailFrom = from;
   const anime = await VA.get(slug);
   if (!anime) return showHome();
-  homeEl.hidden = true;
-  statsEl.hidden = true;
-  achEl.hidden = true;
-  detailEl.hidden = false;
+  screen(detailEl);
   detailBody.replaceChildren(detail(anime));
   window.scrollTo(0, 0);
 }
@@ -346,10 +359,7 @@ const DAY = 86400000;
 
 async function showStats() {
   const animes = await VA.all();
-  homeEl.hidden = true;
-  detailEl.hidden = true;
-  achEl.hidden = true;
-  statsEl.hidden = false;
+  screen(statsEl);
   statsBody.replaceChildren(stats(animes), await syncInfo(animes));
   window.scrollTo(0, 0);
 }
@@ -533,10 +543,7 @@ const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 async function showAchievements() {
   const list = await ACH.progress(await VA.all());
-  homeEl.hidden = true;
-  detailEl.hidden = true;
-  statsEl.hidden = true;
-  achEl.hidden = false;
+  screen(achEl);
 
   const seen = (await chrome.storage.local.get(SEEN_KEY))[SEEN_KEY] || [];
   const fresh = new Set(list.filter((a) => a.done && !seen.includes(a.id)).map((a) => a.id));
@@ -1049,6 +1056,7 @@ async function cloudInvite() {
 // ---- Autoplay setting (content.js / player.js) ----
 
 const autoplayBox = document.getElementById("autoplay");
+const autoplayRow = document.getElementById("autoplay-opt");
 chrome.storage.sync.get("opt:autoplay").then((o) => (autoplayBox.checked = !!o["opt:autoplay"]));
 autoplayBox.addEventListener("change", () => chrome.storage.sync.set({ "opt:autoplay": autoplayBox.checked }));
 
@@ -1229,6 +1237,24 @@ function empty(icon, text) {
   p.textContent = text;
   box.append(bubble, p);
   return box;
+}
+
+// The search fields' "×": in the app's colors (not the browser's blue one), shown as soon as
+// there is text, and usable without being in the field
+function clearable(label) {
+  const input = label.querySelector("input");
+  const x = el("button", "search-clear");
+  x.type = "button";
+  x.title = "Effacer";
+  x.append(lucide("x", 14, 2.5));
+  x.addEventListener("pointerdown", (e) => e.preventDefault()); // keep the focus where it is
+  x.addEventListener("click", (e) => {
+    e.preventDefault();
+    input.value = "";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  input.after(x);
+  return label;
 }
 
 function el(tag, cls) {
