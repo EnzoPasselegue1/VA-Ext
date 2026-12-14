@@ -64,4 +64,7 @@ dependencies {
     implementation "androidx.webkit:webkit:1.15.0"
     implementation "androidx.work:work-runtime:2.10.5"
     implementation "com.google.android.gms:play-services-auth:21.4.0"
+    // Chromecast: Google Cast (default media receiver) and the device discovery
+    implementation "com.google.android.gms:play-services-cast-framework:22.1.0"
+    implementation "androidx.mediarouter:mediarouter:1.7.0"
 }
