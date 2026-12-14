@@ -6,71 +6,220 @@
   if (parts[0] !== "anime" || parts.length < 3) return; // not an episode page
 
   const slug = parts[1];
-  const epSlug = parts[2];
-  const current = readEpisode(epSlug);
-  if (!current) return;
+  let current; // { num } of the episode on screen (changes when autoplay opens the next one)
+  let anime;
+  let pillHost = null; // the bottom-right button / question, replaced on the next episode
+  let renderPill = null; // (seen) → redraws the "Marquer l'ép. N comme vu" button
 
-  // Opening/ending skip button in the player iframe (see skip.js / player.js)
-  VASkip.serve({ slug, title: readTitle() || slug, num: current.num });
-
-  const anime = (await VA.get(slug)) || {
-    slug,
-    title: "",
-    url: location.origin + "/anime/" + slug + "/",
-    cover: "",
-    lang: "",
-    finished: false,
-    lastVisited: null,
-    watched: {},
-  };
-
-  // Refresh metadata from the page every visit.
-  anime.title = readTitle() || anime.title || slug;
-  const coverUrl = readCover();
-  if (coverUrl && (coverUrl !== anime.coverUrl || !anime.cover)) {
-    // The site blocks its images outside its own pages (hotlink protection),
-    // so download the cover here and keep a small copy as a data URL.
-    const thumb = await makeThumbnail(coverUrl);
-    if (thumb) {
-      anime.cover = thumb;
-      anime.coverUrl = coverUrl;
-    }
-  }
-  anime.lang = /-vf\/?$/i.test(location.pathname) ? "VF" : "VOSTFR";
-
-  // Which episode should we ask about?
-  // 1. The episode opened just before this one (any navigation: next button, selector, new day...)
-  // 2. Otherwise (first visit of this anime), the previous episode linked on the page.
-  let candidate = null;
-  if (anime.lastVisited && anime.lastVisited.num !== current.num) {
-    candidate = anime.lastVisited;
-  } else if (!anime.lastVisited) {
-    const prev = document.querySelector("a.prev_page");
-    if (prev && prev.title) candidate = { num: prev.title.trim(), url: prev.href };
-  }
-
-  // Remember where we are, with the link to the next episode (used by the "Continuer" button).
-  const next = document.querySelector("a.next_page");
-  anime.lastVisited = { num: current.num, url: location.href, nextUrl: next ? next.href : null };
-  await VA.save(anime);
-
-  if (!candidate || anime.finished || anime.watched[candidate.num]) return showPill();
-
-  showPrompt(anime, candidate, async (yes) => {
-    if (yes) {
-      const fresh = (await VA.get(slug)) || anime;
-      fresh.watched[candidate.num] = {
-        url: candidate.url,
-        // The episode right after the candidate: if we came from it in order, it's the current page.
-        nextUrl: candidate.nextUrl || location.href,
-        at: Date.now(),
-      };
-      await VA.save(fresh);
-    }
-    showPill();
+  // Autoplay setting (popup): episodes marked as watched at the ending, then the next one opens
+  // by itself, in the same page (the player is swapped: full screen and sound stay).
+  const AUTO = "opt:autoplay";
+  let autoOn = !!(await chrome.storage.sync.get(AUTO))[AUTO];
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "sync" && changes[AUTO]) autoOn = !!changes[AUTO].newValue;
   });
+  let autostart = false; // the player on screen was opened by autoplay: start it without a click
+  let sources = null; // players of the episode opened by autoplay (the page's own list is the old one)
+  setupAutoplay();
+
+  await enterEpisode();
+
+  async function enterEpisode() {
+    const epSlug = location.pathname.split("/").filter(Boolean)[2];
+    current = readEpisode(epSlug);
+    if (!current) return;
+
+    // Opening/ending skip button in the player iframe (see skip.js / player.js), and autoplay
+    VASkip.serve({ slug, title: readTitle() || slug, num: current.num }, () => ({
+      autoplay: autoOn,
+      hasNext: !!document.querySelector("a.next_page"),
+      autostart,
+    }));
+
+    anime = (await VA.get(slug)) || {
+      slug,
+      title: "",
+      url: location.origin + "/anime/" + slug + "/",
+      cover: "",
+      lang: "",
+      finished: false,
+      lastVisited: null,
+      watched: {},
+    };
+
+    // Refresh metadata from the page every visit.
+    anime.title = readTitle() || anime.title || slug;
+    const coverUrl = readCover();
+    if (coverUrl && (coverUrl !== anime.coverUrl || !anime.cover)) {
+      // The site blocks its images outside its own pages (hotlink protection),
+      // so download the cover here and keep a small copy as a data URL.
+      const thumb = await makeThumbnail(coverUrl);
+      if (thumb) {
+        anime.cover = thumb;
+        anime.coverUrl = coverUrl;
+      }
+    }
+    anime.lang = /-vf\/?$/i.test(location.pathname) ? "VF" : "VOSTFR";
+
+    // Which episode should we ask about?
+    // 1. The episode opened just before this one (any navigation: next button, selector, new day...)
+    // 2. Otherwise (first visit of this anime), the previous episode linked on the page.
+    let candidate = null;
+    if (anime.lastVisited && anime.lastVisited.num !== current.num) {
+      candidate = anime.lastVisited;
+    } else if (!anime.lastVisited) {
+      const prev = document.querySelector("a.prev_page");
+      if (prev && prev.title) candidate = { num: prev.title.trim(), url: prev.href };
+    }
+
+    // Remember where we are, with the link to the next episode (used by the "Continuer" button).
+    const next = document.querySelector("a.next_page");
+    anime.lastVisited = { num: current.num, url: location.href, nextUrl: next ? next.href : null };
+    await VA.save(anime);
+
+    if (!candidate || anime.finished || anime.watched[candidate.num]) return showPill();
+
+    showPrompt(anime, candidate, async (yes) => {
+      if (yes) {
+        const fresh = (await VA.get(slug)) || anime;
+        fresh.watched[candidate.num] = {
+          url: candidate.url,
+          // The episode right after the candidate: if we came from it in order, it's the current page.
+          nextUrl: candidate.nextUrl || location.href,
+          at: Date.now(),
+        };
+        await VA.save(fresh);
+      }
+      showPill();
+    });
+  }
 
   // ---------------------------------------------------------------------------
+  // Autoplay: messages from the player (player.js / player-main.js)
+
+  function setupAutoplay() {
+    // Full screen of the frame around the player (see player-main.js): kept when the player is swapped
+    const style = document.createElement("style");
+    style.textContent = `
+      #chapter-video-frame:fullscreen { display: flex; align-items: center; justify-content: center; background: #000; }
+      #chapter-video-frame:fullscreen p { margin: 0; width: 100%; height: 100%; }
+      #chapter-video-frame:fullscreen iframe { width: 100% !important; height: 100% !important; border: 0; }`;
+    document.documentElement.appendChild(style);
+
+    window.addEventListener("message", (e) => {
+      if (!e.data || !e.source || e.source === window || !autoOn) return;
+      const box = document.getElementById("chapter-video-frame");
+      if (e.data.vaFs === "toggle") {
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        else if (box) box.requestFullscreen().catch((err) => console.warn("VA Tracker: full screen", err));
+      } else if (e.data.vaFs === "exit") {
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      } else if (e.data.vaAuto === "watched") {
+        markWatched();
+      } else if (e.data.vaAuto === "next") {
+        goNext();
+      }
+    });
+
+    // After a swap, the site's player list (thisChapterSources) is the previous episode's:
+    // changing the player uses the new episode's list instead.
+    window.addEventListener(
+      "change",
+      (e) => {
+        if (!sources || !e.target.matches || !e.target.matches("select.host-select")) return;
+        const src = playerSrc(sources, e.target.value);
+        if (!src) return;
+        e.stopImmediatePropagation();
+        for (const sel of document.querySelectorAll("select.host-select")) sel.value = e.target.value;
+        const frame = document.querySelector("#chapter-video-frame iframe");
+        if (frame) frame.src = src;
+      },
+      true
+    );
+    // Back after a swap: the address changed but not the page, reload it
+    window.addEventListener("popstate", () => sources && location.reload());
+  }
+
+  async function markWatched() {
+    const fresh = (await VA.get(slug)) || anime;
+    if (!fresh.watched[current.num]) {
+      const next = document.querySelector("a.next_page");
+      fresh.watched[current.num] = { url: location.href, nextUrl: next ? next.href : null, at: Date.now() };
+      await VA.save(fresh);
+    }
+    if (renderPill) renderPill(true);
+  }
+
+  // The next episode in this page: its player replaces the current one (same player site if
+  // it has one), so full screen and sound stay. Anything unexpected: plain page load.
+  async function goNext() {
+    const link = document.querySelector("a.next_page");
+    if (!link) return;
+    const url = link.href;
+    try {
+      const html = await (await fetch(url, { credentials: "include" })).text();
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const m = html.match(/var\s+thisChapterSources\s*=\s*(\{.*?\});/s);
+      const list = m ? JSON.parse(m[1]) : null;
+      const sel = document.querySelector("select.host-select");
+      const src = list && playerSrc(list, sel && sel.value);
+      const old = document.querySelector("#chapter-video-frame iframe");
+      if (!src || !old) throw new Error("player not found");
+
+      sources = list;
+      autostart = true;
+      history.pushState({ va: "autoplay" }, "", url);
+      document.title = doc.title;
+      syncNav(doc);
+      const frame = document.createElement("iframe");
+      for (const a of old.attributes) frame.setAttribute(a.name, a.value);
+      frame.setAttribute("allow", "autoplay; fullscreen"); // play without a click, with sound
+      frame.src = src;
+      const entered = enterEpisode(); // serves the new episode's skip times before the player asks
+      old.replaceWith(frame);
+      await entered;
+    } catch (err) {
+      console.warn("VA Tracker: autoplay", err);
+      location.href = url;
+    }
+  }
+
+  // Player address for a player name ("LECTEUR VOE"), else the first one
+  function playerSrc(list, name) {
+    const code = list[name] || Object.values(list)[0];
+    if (!code) return null;
+    const frame = new DOMParser().parseFromString(code, "text/html").querySelector("iframe");
+    return frame ? frame.getAttribute("src") : null;
+  }
+
+  // Links and selectors of the page, from the next episode's page
+  function syncNav(doc) {
+    for (const cls of ["next_page", "prev_page"]) {
+      const fresh = doc.querySelector("a." + cls);
+      for (const a of document.querySelectorAll("a." + cls)) {
+        if (!fresh) a.remove();
+        else {
+          a.href = fresh.getAttribute("href");
+          a.title = fresh.title;
+        }
+      }
+    }
+    for (const cls of ["single-chapter-select", "host-select"]) {
+      const fresh = doc.querySelector("select." + cls);
+      if (!fresh) continue;
+      for (const sel of document.querySelectorAll("select." + cls)) {
+        const keep = cls === "host-select" ? sel.value : null; // same player site as before
+        sel.innerHTML = fresh.innerHTML;
+        if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep;
+      }
+    }
+    const chap = document.getElementById("wp-manga-current-chap");
+    const freshChap = doc.getElementById("wp-manga-current-chap");
+    if (chap && freshChap) {
+      chap.value = freshChap.value;
+      chap.dataset.id = freshChap.dataset.id;
+    }
+  }
 
   function readEpisode(epSlug) {
     // Prefer the selected entry of the episode dropdown (exact number as shown by the site).
@@ -117,7 +266,9 @@
   // Small button to mark the episode on screen as watched right away
   // (e.g. the latest episode out: there is no "next" page to trigger the question).
   async function showPill() {
+    if (pillHost) pillHost.remove();
     const host = document.createElement("div");
+    pillHost = host;
     host.style.cssText = "position:fixed;right:20px;bottom:20px;z-index:2147483647;";
     const root = host.attachShadow({ mode: "open" });
     root.innerHTML = `
@@ -183,13 +334,16 @@
       render(!seen);
     });
 
+    renderPill = render;
     const fresh = (await VA.get(slug)) || anime;
     render(!!fresh.watched[current.num]);
     document.body.appendChild(host);
   }
 
   function showPrompt(anime, ep, onAnswer) {
+    if (pillHost) pillHost.remove();
     const host = document.createElement("div");
+    pillHost = host;
     host.style.cssText = "position:fixed;right:20px;bottom:20px;z-index:2147483647;";
     const root = host.attachShadow({ mode: "open" });
 

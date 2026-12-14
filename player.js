@@ -26,6 +26,7 @@
   const MIN_EPISODE = 5 * 60; // ignore shorter videos (ads, previews)
   const UNDO = 10; // seconds to cancel before the interval is sent
   const NAMES = { op: "l'opening", ed: "l'ending" };
+  const NEXT_IN = 8; // seconds before the next episode starts by itself (autoplay)
   const TIER_NAMES = { bronze: "Bronze", silver: "Argent", gold: "Or", platinum: "Platine", legend: "Légendaire" };
 
   let video = null;
@@ -38,12 +39,17 @@
   let pending = null; // { seg, old, left, timer } while the undo countdown runs
   let notice = null; // { text, tone, icon, until } short message
   let host, pill, btn, label, cancel, close;
+  // Autoplay (setting, sent by the page): { on, next: a next episode exists, start: play at once }
+  let auto = { on: false, next: false, start: false };
+  let autoDone = false; // this episode's end was handled (marked as watched, countdown offered)
+  let countdown = null; // { left, timer } before the next episode
 
   // Ask the page until it answers (its script may load after this one).
   let tries = 0;
   const hello = setInterval(() => {
     if (segments || ++tries > 30) return clearInterval(hello);
-    if (findVideo()) window.top.postMessage({ vaSkip: "hello" }, "*");
+    // Any <video>: the player may not have loaded the episode yet (autoplay starts it, see "info")
+    if (findVideo() || document.querySelector("video")) window.top.postMessage({ vaSkip: "hello" }, "*");
   }, 1000);
 
   window.addEventListener("message", (e) => {
@@ -52,6 +58,10 @@
       segments = Array.isArray(e.data.segments) ? e.data.segments : [];
       share = !!e.data.share;
       for (const r of Array.isArray(e.data.redo) ? e.data.redo : []) if (NAMES[r.type] && r.old) toReplace[r.type] = r.old;
+      auto = { on: !!e.data.autoplay, next: !!e.data.hasNext, start: !!e.data.autostart };
+      // Full screen kept through the next episode (player-main.js)
+      if (auto.on) document.documentElement.setAttribute("data-va-fs", "1");
+      if (auto.start) startPlaying();
       // The player may swap its <video> (quality change, ad then episode): keep following it.
       setInterval(findVideo, 1000);
       update();
@@ -69,9 +79,13 @@
   function findVideo() {
     const v = [...document.querySelectorAll("video")].find((v) => v.duration > MIN_EPISODE);
     if (v && v !== video) {
-      if (video) video.removeEventListener("timeupdate", update);
+      if (video) {
+        video.removeEventListener("timeupdate", update);
+        video.removeEventListener("ended", update);
+      }
       video = v;
       video.addEventListener("timeupdate", update);
+      video.addEventListener("ended", update);
     }
     return video;
   }
@@ -100,6 +114,14 @@
         text: `Début de ${NAMES[redo.type]}`,
         run: () => markStart(redo.type),
         alt: ["Annuler", cancelRedo],
+      };
+    if (countdown)
+      return {
+        tone: "next",
+        icon: "skip-forward",
+        text: `Épisode suivant dans ${countdown.left} s`,
+        run: goNext,
+        alt: ["Annuler", cancelNext],
       };
     if (notice && Date.now() < notice.until) return { tone: notice.tone, icon: notice.icon, text: notice.text };
     if (!video || !segments) return null;
@@ -201,7 +223,52 @@
     return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
   }
 
+  // ---- Autoplay ----
+
+  // The ending starts (or the video ends, when the ending isn't known): the episode is watched,
+  // and the next one starts after a short countdown.
+  function checkEnd() {
+    if (!auto.on || autoDone || !video || !segments || recording || pending || redo) return;
+    const d = video.duration;
+    if (!d || d < MIN_EPISODE) return;
+    const ed = segments.find((s) => s.type === "ed");
+    const t = video.currentTime;
+    if (!(video.ended || t >= d - 1 || (ed && t >= ed.start - 0.5))) return;
+    autoDone = true;
+    window.top.postMessage({ vaAuto: "watched" }, "*");
+    if (!auto.next) return say("Épisode marqué comme vu · c'était le dernier sorti", "saved", 5000);
+    countdown = { left: NEXT_IN };
+    countdown.timer = setInterval(() => {
+      if (--countdown.left <= 0) return goNext();
+      update();
+    }, 1000);
+  }
+
+  function goNext() {
+    if (countdown) clearInterval(countdown.timer);
+    countdown = null;
+    window.top.postMessage({ vaAuto: "next" }, "*");
+    say("Épisode suivant…", "next", 15000, "skip-forward");
+  }
+
+  function cancelNext() {
+    clearInterval(countdown.timer);
+    countdown = null;
+    say("Épisode suivant annulé", "mark");
+  }
+
+  // Next episode opened by autoplay: start it without a click (retried while the player loads)
+  function startPlaying() {
+    let tries = 0;
+    const go = setInterval(() => {
+      const v = findVideo();
+      if ((v && !v.paused) || ++tries > 25) return clearInterval(go);
+      document.dispatchEvent(new CustomEvent("va-play"));
+    }, 1000);
+  }
+
   function update() {
+    checkEnd();
     const action = current();
     if (!action) return host && (host.hidden = true);
     if (!host) build();
@@ -273,6 +340,8 @@
         @keyframes blink { 50% { opacity: .35; } }
         /* Saved */
         .saved .main { background: linear-gradient(145deg, rgba(74,222,128,.95), rgba(22,163,74,.95)); }
+        /* Autoplay: next episode */
+        .next .main { background: linear-gradient(145deg, rgba(251,146,60,.95), rgba(234,88,12,.95)); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 0 22px rgba(249,115,22,.5); }
         .error .main { background: rgba(127,29,29,.9); }
         /* Achievement unlocked */
         .trophy .main {

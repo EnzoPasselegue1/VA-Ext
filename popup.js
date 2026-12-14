@@ -1046,6 +1046,12 @@ async function cloudInvite() {
   document.body.append(overlay);
 }
 
+// ---- Autoplay setting (content.js / player.js) ----
+
+const autoplayBox = document.getElementById("autoplay");
+chrome.storage.sync.get("opt:autoplay").then((o) => (autoplayBox.checked = !!o["opt:autoplay"]));
+autoplayBox.addEventListener("change", () => chrome.storage.sync.set({ "opt:autoplay": autoplayBox.checked }));
+
 // ---- Backup: export / import all data as JSON ----
 
 // Full backup: everything the extension keeps (progress, subscriptions, achievements, marked
