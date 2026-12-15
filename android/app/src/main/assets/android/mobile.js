@@ -323,8 +323,8 @@ function vaMobile() {
   function resumeCard(a) {
     const last = VA.lastWatched(a);
     const lv = a.lastVisited;
-    const nextUrl = (last && a.watched[last].nextUrl) || (lv && ((lv.num === last && lv.nextUrl) || lv.url));
-    const pending = lv && !a.watched[lv.num] ? lv.num : null; // opened, not finished
+    const nextUrl = VA.nextUrl(a);
+    const pending = lv && !VA.seen(a, lv.num) ? lv.num : null; // opened, not finished
     const card = el("div", "m-resume");
     const bg = el("div", "m-resume-bg");
     const poster = el("div", "m-resume-cover");
@@ -345,8 +345,10 @@ function vaMobile() {
     const play = el("a", "m-play");
     play.href = nextUrl || a.url;
     play.target = "_blank";
-    const label = pending ? `Reprendre l'ép. ${pending}` : nextUrl && last ? `Épisode ${nextNum(last)}` : "Ouvrir la série";
+    const label = pending ? `Reprendre l'ép. ${pending}` : (nextUrl || a.upTo) && last ? `Épisode ${nextNum(last)}` : "Ouvrir la série";
     play.append(lucide("play", 16), label);
+    // Only episodes seen before: the next one's link from the series' page
+    if (!nextUrl && !pending && a.upTo) VOIR.episodeUrl(a.slug, nextNum(last)).then((u) => u && (play.href = u)).catch(() => {});
     play.addEventListener("click", (e) => {
       e.stopPropagation();
       buzz(12);

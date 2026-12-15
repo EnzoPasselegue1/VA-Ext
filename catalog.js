@@ -498,6 +498,8 @@ function mediaSheet(m, ids, index, subs, current) {
     where.append(lucide("circle-check-big", 13), "Disponible en VOSTFR sur voiranime" + eps);
     play.href = page?.first?.url || `${VOIR.ORIGIN}/anime/${slug}/`;
     play.replaceChildren(lucide("play", 14), page?.first ? `Regarder l'ép. ${page.first.n}` : "Regarder sur voiranime");
+    // (watchFrom moves the button into its box: the box takes its place, first in the row)
+    if (!mineNow && page?.last?.n > page?.first?.n) actions.prepend(watchFrom(m, slug, page, play));
     if (page?.summary) sum.textContent = page.summary;
   })();
   if (english) {
@@ -509,6 +511,44 @@ function mediaSheet(m, ids, index, subs, current) {
     obs.observe(sum, { childList: true, characterData: true, subtree: true });
   }
   return root;
+}
+
+// "▶ Regarder [Ép. 1 ▾]": the first episode, or any other one for a long series started late
+// (One Piece at episode 1102). Then the series is added to the ones in progress with the
+// episodes before it seen, and that episode opens.
+function watchFrom(m, slug, page, play) {
+  const box = el("div", "play-from");
+  const nums = Object.keys(page.eps).map(Number).filter(Number.isInteger).sort((a, b) => a - b);
+  const note = el("div", "ms-start-msg");
+  let chosen = nums[0];
+  play.replaceChildren(lucide("play", 14), "Regarder");
+  const pick = episodeSelect(nums, chosen, (n) => {
+    chosen = n;
+    play.href = page.eps[n];
+    note.textContent = n > nums[0] ? `Les ép. ${nums[0]} à ${n - 1} seront marqués comme vus` : "";
+  });
+  play.addEventListener("click", async (e) => {
+    if (!(chosen > nums[0])) return; // the first episode: a plain link, as before
+    e.preventDefault();
+    const url = page.eps[chosen];
+    await VA.save({
+      slug,
+      title: AL.title(m),
+      url: `${VOIR.ORIGIN}/anime/${slug}/`,
+      cover: "",
+      coverUrl: "",
+      lang: "VOSTFR",
+      finished: false,
+      favorite: false,
+      tags: [],
+      lastVisited: { num: String(chosen), url, nextUrl: page.eps[chosen + 1] || null },
+      watched: {},
+      upTo: chosen - 1,
+    });
+    chrome.tabs.create({ url });
+  });
+  box.append(play, pick, note);
+  return box;
 }
 
 // voiranime slug of a catalogue series: from "À voir" when looked up already, else searched

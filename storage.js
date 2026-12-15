@@ -5,7 +5,9 @@
 //   slug, title, url, cover, coverUrl, lang, finished, favorite, updatedAt,
 //   tags: ["<custom filter name>", ...],
 //   lastVisited: { num, url, nextUrl },
-//   watched: { "<num>": { url, nextUrl, at } }
+//   watched: { "<num>": { url, nextUrl, at } },
+//   upTo: N  episodes 1 to N seen before ("déjà vus"), without dates: started late in a long
+//            series. Not in achievements and stats, which count dated views only.
 // }
 //
 // It is split across two storages:
@@ -126,6 +128,8 @@ const VA = {
     if (a.favorite) p.v = 1;
     if (a.tags && a.tags.length) p.g = a.tags;
     if (a.lastVisited) p.lv = [a.lastVisited.num, path(a.lastVisited.url), path(a.lastVisited.nextUrl)];
+    // One number, not 1100 episodes: the 8 KB per anime of the synced storage would not hold them
+    if (a.upTo) p.b = a.upTo;
     p.w = Object.entries(a.watched || {})
       .map(([n, w]) => n + ":" + Math.round((w.at || 0) / 1000).toString(36))
       .join(",");
@@ -158,6 +162,7 @@ const VA = {
       updatedAt: p.u || 0,
       lastVisited: p.lv ? { num: p.lv[0], url: url(p.lv[1]), nextUrl: url(p.lv[2]) } : null,
       watched,
+      upTo: p.b || 0,
     };
   },
 
@@ -176,8 +181,35 @@ const VA = {
     return Object.keys(anime.watched || {}).sort((a, b) => parseFloat(a) - parseFloat(b));
   },
 
+  // Last episode seen ("1101" when only episodes 1 to 1101 are marked as seen before)
   lastWatched(anime) {
     const eps = VA.sortedEpisodes(anime);
-    return eps.length ? eps[eps.length - 1] : null;
+    const last = eps.length ? eps[eps.length - 1] : null;
+    const upTo = anime.upTo || 0;
+    return upTo && !(parseFloat(last) > upTo) ? String(upTo) : last;
+  },
+
+  // Whether this episode was seen, one by one or in the episodes seen before
+  seen(anime, num) {
+    return !!(anime.watched || {})[num] || parseFloat(num) <= (anime.upTo || 0);
+  },
+
+  // Episodes seen, the ones seen before included
+  seenCount(anime) {
+    const upTo = anime.upTo || 0;
+    return upTo + Object.keys(anime.watched || {}).filter((n) => !(parseFloat(n) <= upTo)).length;
+  },
+
+  // Link to the episode after the last one seen, when known without asking the site: from the
+  // episode itself, else from the last page opened (links of the episodes aren't synced). null
+  // when the last page opened is before what was seen (episodes marked as seen before).
+  nextUrl(anime) {
+    const last = VA.lastWatched(anime);
+    const w = last && (anime.watched || {})[last];
+    if (w && w.nextUrl) return w.nextUrl;
+    const lv = anime.lastVisited;
+    if (!lv) return null;
+    if (lv.num === last) return lv.nextUrl || lv.url;
+    return last && parseFloat(lv.num) < parseFloat(last) ? null : lv.url;
   },
 };

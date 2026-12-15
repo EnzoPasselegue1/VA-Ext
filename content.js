@@ -64,12 +64,16 @@
     // Which episode should we ask about?
     // 1. The episode opened just before this one (any navigation: next button, selector, new day...)
     // 2. Otherwise (first visit of this anime), the previous episode linked on the page.
+    // A long series started late (episode 1102 of One Piece): the question is about all the
+    // episodes before it, marked as seen before at once ("upTo").
     let candidate = null;
+    let range = false;
     if (anime.lastVisited && anime.lastVisited.num !== current.num) {
       candidate = anime.lastVisited;
     } else if (!anime.lastVisited) {
       const prev = document.querySelector("a.prev_page");
-      if (prev && prev.title) candidate = { num: prev.title.trim(), url: prev.href };
+      if (prev && prev.title) candidate = { num: normalizeNum(prev.title.trim()), url: prev.href };
+      range = !!candidate && parseFloat(candidate.num) > 1 && !VA.seenCount(anime);
     }
 
     // Remember where we are, with the link to the next episode (used by the "Continuer" button).
@@ -77,10 +81,14 @@
     anime.lastVisited = { num: current.num, url: location.href, nextUrl: next ? next.href : null };
     await VA.save(anime);
 
-    if (!candidate || anime.finished || anime.watched[candidate.num]) return showPill();
+    if (!candidate || anime.finished || VA.seen(anime, candidate.num)) return showPill();
 
-    showPrompt(anime, candidate, async (yes) => {
-      if (yes) {
+    showPrompt(anime, candidate, range, async (yes) => {
+      if (yes && range) {
+        const fresh = (await VA.get(slug)) || anime;
+        fresh.upTo = Math.floor(parseFloat(candidate.num));
+        await VA.save(fresh);
+      } else if (yes) {
         const fresh = (await VA.get(slug)) || anime;
         fresh.watched[candidate.num] = {
           url: candidate.url,
@@ -142,7 +150,7 @@
 
   async function markWatched() {
     const fresh = (await VA.get(slug)) || anime;
-    if (!fresh.watched[current.num]) {
+    if (!VA.seen(fresh, current.num)) {
       const next = document.querySelector("a.next_page");
       fresh.watched[current.num] = { url: location.href, nextUrl: next ? next.href : null, at: Date.now() };
       await VA.save(fresh);
@@ -314,9 +322,14 @@
     root.querySelector(".close").append(lucide("x", 14));
     root.querySelector(".close").addEventListener("click", () => host.remove());
 
+    let before = false; // in the episodes seen before: changed in the popup only
     const render = (seen) => {
       mark.className = "mark" + (seen ? " done" : "");
-      mark.title = seen ? "Retirer des épisodes vus" : "Ajouter l'anime à ta liste et marquer cet épisode comme vu";
+      mark.title = before
+        ? `Compris dans les épisodes 1 à ${anime.upTo} déjà vus (modifiable dans la popup)`
+        : seen
+          ? "Retirer des épisodes vus"
+          : "Ajouter l'anime à ta liste et marquer cet épisode comme vu";
       mark.replaceChildren(
         lucide(seen ? "circle-check-big" : "circle-plus", 16),
         seen ? `Épisode ${current.num} vu` : `Marquer l'ép. ${current.num} comme vu`
@@ -324,6 +337,7 @@
     };
     mark.addEventListener("click", async () => {
       const fresh = (await VA.get(slug)) || anime;
+      if (!fresh.watched[current.num] && VA.seen(fresh, current.num)) return;
       const seen = !!fresh.watched[current.num];
       if (seen) delete fresh.watched[current.num];
       else {
@@ -336,11 +350,14 @@
 
     renderPill = render;
     const fresh = (await VA.get(slug)) || anime;
-    render(!!fresh.watched[current.num]);
+    before = !fresh.watched[current.num] && VA.seen(fresh, current.num);
+    if (before) anime.upTo = fresh.upTo;
+    render(VA.seen(fresh, current.num));
     document.body.appendChild(host);
   }
 
-  function showPrompt(anime, ep, onAnswer) {
+  // range: about the episodes 1 to ep (seen before), not ep alone
+  function showPrompt(anime, ep, range, onAnswer) {
     if (pillHost) pillHost.remove();
     const host = document.createElement("div");
     pillHost = host;
@@ -433,9 +450,13 @@
     }
     root.querySelector(".title").textContent = anime.title;
     root.querySelector(".pill").textContent = anime.lang;
-    const count = Object.keys(anime.watched).length;
+    const count = VA.seenCount(anime);
     root.querySelector(".count").textContent = `${count} épisode${count > 1 ? "s" : ""} vu${count > 1 ? "s" : ""}`;
-    root.querySelector(".q b").textContent = `épisode ${ep.num}`;
+    if (range) {
+      const b = document.createElement("b");
+      b.textContent = `épisodes 1 à ${Math.floor(parseFloat(ep.num))}`;
+      root.querySelector(".q").replaceChildren("As-tu déjà vu les ", b, " ?");
+    } else root.querySelector(".q b").textContent = `épisode ${ep.num}`;
     root.querySelector(".yes").prepend(lucide("check", 16, 2.5));
     root.querySelector(".no").prepend(lucide("x", 16, 2.5));
     root.querySelector(".close").append(lucide("x", 14));
