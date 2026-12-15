@@ -49,7 +49,7 @@
   const hello = setInterval(() => {
     if (segments || ++tries > 30) return clearInterval(hello);
     // Any <video>: the player may not have loaded the episode yet (autoplay starts it, see "info")
-    if (findVideo() || document.querySelector("video")) window.top.postMessage({ vaSkip: "hello" }, "*");
+    if (findVideo() || document.querySelector("video, .captcha-gate")) window.top.postMessage({ vaSkip: "hello" }, "*");
   }, 1000);
 
   window.addEventListener("message", (e) => {
@@ -62,9 +62,13 @@
       // Full screen kept through the next episode (player-main.js)
       if (auto.on) document.documentElement.setAttribute("data-va-fs", "1");
       if (auto.start) startPlaying();
+      if (e.data.download) clickDownload();
       // The player may swap its <video> (quality change, ad then episode): keep following it.
       setInterval(findVideo, 1000);
       update();
+    } else if (e.data.vaSkip === "dlcaught") {
+      caught = true;
+      say("Page de téléchargement trouvée : coche « Je ne suis pas un robot »", "saved", 8000);
     } else if (e.data.vaSkip === "saved") {
       const name = NAMES[e.data.type];
       say(e.data.shared ? `Temps de ${name} partagés sur AniSkip, merci !` : `Temps de ${name} enregistrés`, "saved");
@@ -255,6 +259,81 @@
     clearInterval(countdown.timer);
     countdown = null;
     say("Épisode suivant annulé", "mark");
+  }
+
+  // "Télécharger" shortcut of the app: click the player's own download arrow (Moon...), which opens
+  // the site's download page. The player builds its controls late, so keep looking for a while.
+  // JW Player listens to pointer events, not only "click": send the whole sequence
+  function press(el) {
+    const r = el.getBoundingClientRect();
+    const at = { bubbles: true, cancelable: true, composed: true, view: window, button: 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    for (const t of ["pointerover", "mouseover", "pointerdown", "mousedown", "pointerup", "mouseup", "click"])
+      el.dispatchEvent(new (t.startsWith("pointer") ? PointerEvent : MouseEvent)(t, { ...at, pointerType: "mouse", isPrimary: true }));
+  }
+
+  let caught = false; // the player tried to open something after the arrow was clicked
+  function clickDownload() {
+    const SELECTORS = [
+      '[class*="download" i]:not(a[href=""])',
+      '[aria-label*="download" i]',
+      '[aria-label*="télécharg" i]',
+      '[title*="download" i]',
+      '[title*="télécharg" i]',
+      '[data-original-title*="download" i]',
+      'a[href*="/download/"]',
+    ].join(",");
+    let tries = 0;
+    let waited = 0;
+    const look = setInterval(() => {
+      // Moon's start screen ("click play to verify you're human"): clicked for the viewer, as they
+      // asked. If the player ignores a scripted click, the notice asks them to do it.
+      const gate = document.querySelector(".captcha-gate__play, .captcha-gate button");
+      if (gate) {
+        tries = 0;
+        if (!gate.dataset.vaClicked || Date.now() - Number(gate.dataset.vaClicked) > 4000) {
+          gate.dataset.vaClicked = Date.now();
+          gate.click();
+        }
+        return say("Clique sur Play si le lecteur ne démarre pas, puis le téléchargement se lance", "mark", 1500, "flag");
+      }
+      // The download arrow is greyed out until the episode plays: start it first (JW Player's
+      // big play button / API), then wait for a couple of seconds of video.
+      const vid = findVideo() || document.querySelector("video");
+      if ((!vid || vid.paused || vid.currentTime < 2) && waited < 12) {
+        tries = Math.max(0, tries - 1); // waiting for playback doesn't use up the search time
+        waited++;
+        // Chrome only lets a video start alone when it is muted (the background tab is silent anyway)
+        if (vid) vid.muted = true;
+        document.documentElement.setAttribute("data-va-mute", "1");
+        document.dispatchEvent(new CustomEvent("va-play"));
+        const big = document.querySelector(".jw-display-icon-display, .jw-icon-display, .jw-icon-playback");
+        if (big && !(vid && !vid.paused) && waited % 3 === 1) press(big);
+        return;
+      }
+      // (Still not playing after 12 s: the arrow is tried anyway.)
+      // JW Player's download control: <div class="jw-icon jw-icon-download"> holding the "Download" tooltip
+      const tip = document.querySelector(".jw-tooltip-download");
+      const found =
+        document.querySelector(".jw-icon-download") ||
+        (tip && (tip.closest(".jw-icon, [role=button], button") || tip.parentElement)) ||
+        [...document.querySelectorAll(SELECTORS)].find((e) => !host || !host.contains(e));
+      if (found) {
+        clearInterval(look);
+        document.documentElement.setAttribute("data-va-dl", "1"); // see player-main.js
+        press(found);
+        const cls = (found.className && found.className.toString().split(/\s+/).slice(0, 3).join(".")) || "";
+        say(`Flèche cliquée (${found.tagName.toLowerCase()}${cls ? "." + cls : ""})`, "saved", 6000);
+        setTimeout(() => {
+          if (!caught) say("Le lecteur n'a rien ouvert après le clic", "error", 8000);
+        }, 2500);
+        console.log("VA Tracker: flèche de téléchargement cliquée", found);
+        return;
+      }
+      if (++tries > 15 && document.querySelector("video")) {
+        clearInterval(look);
+        say("Pas de flèche de téléchargement dans ce lecteur", "error", 5000);
+      } else if (tries > 15) clearInterval(look);
+    }, 1000);
   }
 
   // Next episode opened by autoplay: start it without a click (retried while the player loads)

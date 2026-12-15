@@ -13,84 +13,102 @@
     <img src="icon.png" alt="">
     <h1>Règles de confidentialité</h1>
   </div>
-  <p class="muted">VA Tracker (extension Chrome et appli Android) · mise à jour le 11 décembre 2026</p>
+  <p class="muted">VA Tracker (extension Chrome et appli Android) · mise à jour le 15 décembre 2026</p>
 
-  <div class="card">
-    <b>En bref</b>
-    VA Tracker n'a pas de serveur, pas de compte, pas de publicité ni de statistiques. Tes données
-    restent sur ton appareil et, si tu actives la synchro, dans ton propre Google Drive. Le
-    développeur n'y a jamais accès.
-  </div>
+    <div class="card">
+      <b>En bref</b>
+      Pour utiliser VA Tracker, tu te connectes avec Google. Ce compte sert à deux choses : ton
+      profil pour discuter avec tes amis, et la synchro de ta progression dans ton propre Google
+      Drive. Ta progression ne passe jamais par le serveur de VA Tracker. Pas de publicité, pas
+      de statistiques, rien n'est vendu.
+    </div>
 
-  <h2>Données enregistrées</h2>
-  <ul>
-    <li>Les séries et épisodes que tu as regardés (titre, numéro d'épisode, date, lien de la page, image de couverture).</li>
-    <li>Tes favoris, filtres et abonnements aux sorties.</li>
-    <li>Les débuts et fins de génériques que tu as marqués.</li>
-    <li>Tes compteurs de succès.</li>
-  </ul>
-  <p>
-    Elles sont stockées sur ton appareil : dans le stockage de l'extension (synchronisé par
-    Chrome entre tes ordinateurs si la synchronisation Chrome est activée) ou dans l'appli
-    Android.
-  </p>
+    <h2>Ta progression</h2>
+    <ul>
+      <li>Les séries et épisodes que tu as regardés (titre, numéro d'épisode, date, lien de la page, image de couverture).</li>
+      <li>Tes favoris, filtres, abonnements aux sorties et réponses au questionnaire « Pour toi ».</li>
+      <li>Les débuts et fins de génériques que tu as marqués, et tes succès.</li>
+    </ul>
+    <p>
+      Elle est stockée sur ton appareil (stockage de l'extension, synchronisé par Chrome entre
+      tes ordinateurs si la synchronisation Chrome est activée, ou dans l'appli Android), et
+      copiée dans ton Google Drive (voir plus bas). Tes amis ne la voient pas.
+    </p>
 
-  <h2>Synchro Google Drive (optionnelle)</h2>
-  <p>
-    Si tu cliques sur « Google Drive », VA Tracker te demande l'autorisation
-    <code>drive.appdata</code> : voir, créer et supprimer ses propres données de configuration
-    dans ton Google Drive. Cette autorisation donne accès uniquement au dossier caché réservé à
-    VA Tracker, pas à tes fichiers.
-  </p>
-  <ul>
-    <li>VA Tracker y enregistre un seul fichier, <code>va-tracker.json</code>, avec les données
-      listées ci-dessus, pour les retrouver sur tes autres appareils.</li>
-    <li>Le jeton d'accès Google reste sur ton appareil. Il sert seulement à lire et écrire ce
-      fichier, directement entre ton appareil et Google.</li>
-    <li>Ces données ne sont ni transmises au développeur, ni partagées, ni vendues, ni utilisées
-      pour de la publicité, ni lues par un humain.</li>
-  </ul>
-  <p>
-    L'utilisation et le transfert des informations reçues des API Google respectent les
-    <a href="https://developers.google.com/terms/api-services-user-data-policy">règles relatives aux données utilisateur des services API Google</a>,
-    y compris les exigences d'utilisation limitée.
-  </p>
+    <h2>Ton compte VA Tracker</h2>
+    <p>
+      À la connexion, Google transmet ton nom, ton adresse e-mail et ta photo de profil. Ils sont
+      enregistrés chez <b>Supabase</b>, l'hébergeur du compte (serveurs à Francfort, Union
+      européenne). On y garde :
+    </p>
+    <ul>
+      <li>Ton profil : pseudo, code ami, photo (celle de Google, ou celle que tu choisis) et anime préféré. <b>Visibles par tes amis uniquement</b>. Ton adresse e-mail n'est montrée à personne.</li>
+      <li>Ta liste d'amis et les demandes en attente. Il n'y a pas de recherche publique : on ne peut t'ajouter qu'avec ton code ami.</li>
+      <li>Tes messages et les animes que tu recommandes. Seuls toi et la personne à qui tu écris peuvent les lire. Ils sont <b>effacés automatiquement au bout de 12 mois</b>, et tu peux supprimer à tout moment un message que tu as envoyé.</li>
+    </ul>
+    <p>
+      Ces règles sont appliquées par la base de données elle-même : un compte ne peut lire que
+      ses propres données et celles que ses amis partagent avec lui. Le développeur ne lit pas
+      les messages et ne s'en sert pour rien.
+    </p>
 
-  <h2>Services contactés</h2>
-  <ul>
-    <li><b>voiranime.cx</b> : les pages de séries, pour suivre tes épisodes et vérifier les sorties.</li>
-    <li><b>AniList</b> (graphql.anilist.co) : informations publiques sur les animes (dates de sortie, couvertures). Seuls des titres d'anime sont envoyés.</li>
-    <li><b>AniSkip</b> (api.aniskip.com) : les horaires des génériques. Quand tu marques un générique,
-      ses horaires sont partagés publiquement sur AniSkip avec un identifiant anonyme tiré au hasard,
-      sans aucune information sur toi.</li>
-    <li><b>Google Drive</b> : uniquement si tu actives la synchro (voir plus haut).</li>
-  </ul>
+    <h2>Synchro Google Drive</h2>
+    <p>
+      La connexion demande aussi l'autorisation <code>drive.appdata</code> : voir, créer et
+      supprimer ses propres données de configuration dans ton Google Drive. Elle donne accès
+      uniquement au dossier caché réservé à VA Tracker, pas à tes fichiers. Si tu la refuses,
+      le reste fonctionne et la synchro reste désactivée.
+    </p>
+    <ul>
+      <li>VA Tracker y enregistre un seul fichier, <code>va-tracker.json</code>, avec ta progression, pour la retrouver sur tes autres appareils.</li>
+      <li>Le jeton d'accès Google reste sur ton appareil. Le fichier circule directement entre ton appareil et Google.</li>
+    </ul>
+    <p>
+      Les données reçues de Google (identité et Drive) ne sont ni transmises à des tiers, ni
+      vendues, ni utilisées pour de la publicité. Leur utilisation et leur transfert respectent les
+      <a href="https://developers.google.com/terms/api-services-user-data-policy">règles relatives aux données utilisateur des services API Google</a>,
+      y compris les exigences d'utilisation limitée.
+    </p>
 
-  <h2>Supprimer tes données</h2>
-  <ul>
-    <li>Dans VA Tracker : bouton de déconnexion à côté de « Google Drive » pour arrêter la synchro.</li>
-    <li>Retirer l'accès : <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a> → VA Tracker → Supprimer l'accès.</li>
-    <li>Effacer le fichier de synchro : Google Drive sur ordinateur → ⚙ Paramètres → Gérer les applications → VA Tracker → Options → Supprimer les données d'application cachées.</li>
-    <li>Sur l'appareil : désinstaller l'extension ou l'appli efface ses données locales.</li>
-  </ul>
+    <h2>Services contactés</h2>
+    <ul>
+      <li><b>voiranime.cx</b> : les pages de séries, pour suivre tes épisodes et vérifier les sorties.</li>
+      <li><b>AniList</b> (graphql.anilist.co) : informations publiques sur les animes. Seuls des titres ou identifiants d'anime sont envoyés.</li>
+      <li><b>AniSkip</b> (api.aniskip.com) : les horaires des génériques. Quand tu marques un générique, ses horaires sont partagés publiquement avec un identifiant anonyme tiré au hasard.</li>
+      <li><b>Google</b> : la connexion et la synchro Drive.</li>
+      <li><b>Supabase</b> : ton compte, tes amis et tes messages (voir plus haut).</li>
+    </ul>
 
-  <h2>Contact</h2>
+    <h2>Supprimer tes données</h2>
+    <ul>
+      <li><b>Ton compte</b> : Profil → « Supprimer mon compte ». Ton profil, ta photo, tes amis et tous tes messages (envoyés et reçus) sont effacés tout de suite et pour de bon.</li>
+      <li><b>Se déconnecter</b> : Profil → « Se déconnecter » arrête aussi la synchro. Ta progression reste sur l'appareil.</li>
+      <li><b>L'accès Google</b> : <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a> → VA Tracker → Supprimer l'accès.</li>
+      <li><b>Le fichier de synchro</b> : Google Drive sur ordinateur → ⚙ Paramètres → Gérer les applications → VA Tracker → Options → Supprimer les données d'application cachées.</li>
+      <li><b>Sur l'appareil</b> : désinstaller l'extension ou l'appli efface ses données locales.</li>
+    </ul>
+
+    <h2>Contact</h2>
   <p>
     Pour toute question : <a href="https://github.com/EnzoPasselegue1/VA-Ext/issues">ouvrir une demande sur GitHub</a>.
   </p>
 
   <h2>Summary (English)</h2>
-  <p class="muted">
-    VA Tracker has no server, account, ads or analytics. Watch history, subscriptions and
-    settings stay on the user's device. With the optional Google Drive sync, the app requests the
-    <code>drive.appdata</code> scope only, to store one file (<code>va-tracker.json</code>) in the
-    user's hidden app data folder so the same data is available on their other devices. Google
-    user data is never sent to the developer or any third party, never sold, never used for ads.
-    VA Tracker's use and transfer of information received from Google APIs adheres to the Google
-    API Services User Data Policy, including the Limited Use requirements.
-  </p>
+    <p class="muted">
+      Using VA Tracker requires signing in with Google. The account (name, email, photo from
+      Google; nickname, friend code, chosen photo and favourite anime) is stored on Supabase
+      (Frankfurt, EU) and shown to the user's friends only; the email is shown to no one. Friend
+      lists and messages are readable only by the two people concerned, enforced by row level
+      security, and messages are deleted automatically after 12 months. Deleting the account
+      erases all of it immediately. Watch history stays on the device and in the user's own
+      Google Drive: the app requests the <code>drive.appdata</code> scope only, to store one file
+      (<code>va-tracker.json</code>) in the hidden app data folder. Google user data is never sold,
+      never shared with third parties, never used for ads. VA Tracker's use and transfer of
+      information received from Google APIs adheres to the Google API Services User Data Policy,
+      including the Limited Use requirements.
+    </p>
 
-  <footer class="muted">
+    <footer class="muted">
     <a href="index.html">Accueil</a> · <a href="https://github.com/EnzoPasselegue1/VA-Ext">Code source</a>
   </footer>
 </main>

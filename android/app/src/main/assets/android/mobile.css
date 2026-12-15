@@ -2,8 +2,13 @@
    of mobile.js. "html body" and !important where popup.css (loaded after) must not win. */
 html body { width: auto !important; max-height: none !important; min-height: 100vh; }
 html { -webkit-tap-highlight-color: transparent; }
-html.mobile body { padding-bottom: 96px; overscroll-behavior-y: contain; user-select: none; }
-html.mobile input { user-select: text; }
+html.mobile body { padding-bottom: calc(96px + var(--sab)); overscroll-behavior-y: contain; user-select: none; }
+/* The phone's bars stay visible (time, notifications at the top; navigation at the bottom): the
+   page goes under them, see-through, and keeps its content out of them. --sat / --sab: their
+   heights, given by MainActivity. The headers (sticky at the top) cover the status bar. */
+html.mobile { --sat: 0px; --sab: 0px; }
+html.mobile section > header { border-top: var(--sat) solid transparent; }
+html.mobile input, html.mobile textarea { user-select: text; }
 /* Nothing wider than the screen (a sliding list would make the WebView zoom out for a moment) */
 html.mobile, html.mobile body { overflow-x: clip; }
 
@@ -15,8 +20,18 @@ html.mobile, html.mobile body { overflow-x: clip; }
 /* ---- Header ---- */
 html.mobile #home header { padding: 14px 16px 12px; }
 html.mobile .brand { margin-bottom: 12px; gap: 10px; }
-html.mobile .brand h1 { flex: 1; font-size: 21px; }
-html.mobile .site-link, html.mobile #open-ach, html.mobile #open-stats, html.mobile #open-explore { display: none !important; }
+/* The logo alone, as in the other apps */
+html.mobile .brand .logo { width: 40px; height: 40px; }
+html.mobile .site-link, html.mobile #open-friends, html.mobile #open-profile, html.mobile #open-stats, html.mobile #open-explore { display: none !important; }
+/* Succès button in the header: the coin waiting is shown there (popup.css) */
+html.mobile #open-ach.has-new::after { top: 6px; right: 6px; }
+/* A conversation: the whole screen, no bottom bar, the input above the keyboard */
+html.mobile.in-chat body { padding-bottom: 0; min-height: 0; }
+html.mobile.in-chat .m-nav { display: none; }
+html.mobile #chat:not([hidden]) { height: 100vh; height: 100dvh; }
+html.mobile .chat-form { padding: 8px 12px calc(12px + var(--sab)); }
+html.mobile .chat-form textarea { font-size: 15px; }
+html.mobile .msg-bubble { font-size: 14.5px; }
 /* En cours / À voir / Finis at the top of "Ma liste"; the calendar has its own button below */
 html.mobile .tabs .tab-icon, html.mobile.m-cal .tabs { display: none !important; }
 html.mobile .tabs { position: relative; }
@@ -52,7 +67,7 @@ html.mobile main { padding: 14px 16px; }
 
 /* ---- Bottom navigation ---- */
 .m-nav {
-  position: fixed; z-index: 20; left: 12px; right: 12px; bottom: 12px;
+  position: fixed; z-index: 20; left: 12px; right: 12px; bottom: calc(12px + var(--sab));
   display: flex; height: 66px; padding: 0 4px; border-radius: 24px;
   background: rgba(24, 13, 7, 0.78); border: 1px solid var(--glass-border);
   backdrop-filter: blur(22px) saturate(1.4); -webkit-backdrop-filter: blur(22px) saturate(1.4);
@@ -124,6 +139,13 @@ html.mobile main { padding: 14px 16px; }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 8px 22px rgba(234, 88, 12, .6);
   transition: transform .15s;
 }
+.m-play-row { margin-top: auto; display: flex; gap: 8px; }
+.m-play-row .m-play { flex: 1; margin-top: 0; min-width: 0; text-align: center; line-height: 1.15; }
+.m-dl {
+  display: grid; place-items: center; flex-shrink: 0; width: 44px; border-radius: 999px; color: #fff;
+  background: rgba(255, 255, 255, .14); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28); backdrop-filter: blur(10px);
+}
+.m-dl:active { transform: scale(.94); }
 .m-play:active { transform: scale(.96); }
 .m-play::after {
   content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%;
@@ -176,7 +198,7 @@ html.mobile #list { touch-action: pan-y; }
 }
 .m-sheet.open { background: rgba(0, 0, 0, .55); pointer-events: auto; }
 .m-panel {
-  position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 18px 28px; border-radius: 26px 26px 0 0;
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 18px calc(28px + var(--sab)); border-radius: 26px 26px 0 0;
   background: #1c0f08; border-top: 1px solid var(--glass-border);
   max-height: 88vh; overflow-y: auto; overscroll-behavior: contain;
   box-shadow: 0 -12px 40px rgba(0, 0, 0, .6); transform: translateY(105%);
@@ -196,7 +218,7 @@ html.mobile #list { touch-action: pan-y; }
 
 /* ---- Pull to sync ---- */
 .m-ptr {
-  position: fixed; z-index: 30; top: 0; left: 50%; display: grid; place-items: center; width: 40px; height: 40px;
+  position: fixed; z-index: 30; top: var(--sat); left: 50%; display: grid; place-items: center; width: 40px; height: 40px;
   margin-top: -44px; border-radius: 50%; color: var(--accent-text); opacity: 0; pointer-events: none;
   background: rgba(28, 15, 8, .95); border: 1px solid var(--glass-border); box-shadow: 0 6px 18px rgba(0, 0, 0, .5);
   transform: translate(-50%, 0); transition: transform .25s, opacity .25s, color .2s;
@@ -217,3 +239,16 @@ html.mobile .search-clear { width: 28px; height: 28px; }
 html.mobile .search-clear svg { width: 16px; height: 16px; }
 /* "À voir" posters: available in VOSTFR on voiranime */
 .m-poster-ep.ok { color: #052e16; background: linear-gradient(145deg, #86efac, #22c55e); }
+/* Réglages: my profile, first */
+.m-profile {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 16px; cursor: pointer;
+  border: 1px solid var(--glass-border); background: var(--glass); color: var(--text); font: inherit; text-align: left;
+}
+.m-profile > svg:first-child { color: var(--muted); }
+.m-profile-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.m-profile-text b { font-size: 16px; }
+.m-profile-text small { color: var(--muted); font-size: 12px; }
+.m-profile > svg:last-child { color: var(--muted); }
+
+/* Welcome screen (gate.js): the whole screen, inside the system bars */
+.gate { min-height: 100dvh; padding: calc(var(--sat, 0px) + 28px) 24px calc(var(--sab, 0px) + 28px); }

@@ -22,6 +22,9 @@ import org.json.JSONObject;
 
 /** The extension's popup, full screen. */
 public class MainActivity extends Activity implements Bridge.Host {
+    /** The screen in front, for sheets opened from the background page (Bridge.open). */
+    static MainActivity visible;
+
     private static final int FILE = 4202;
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
@@ -40,9 +43,24 @@ public class MainActivity extends Activity implements Bridge.Host {
         }
         web = new WebView(this);
         web.setBackgroundColor(getColor(R.color.bg));
-        insets(web);
-        setContentView(web);
-        immersive(this);
+        // The status bar (time, notifications) and the navigation bar stay visible, see-through:
+        // the page goes under them and keeps its content out of them (safeArea, mobile.css).
+        // In a frame made smaller by the keyboard (a WebView's own padding only shifts the
+        // page: the keyboard would hide its bottom, the conversation's input).
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.setBackgroundColor(getColor(R.color.bg));
+        root.addView(web, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        root.setOnApplyWindowInsetsListener((view, in) -> {
+            android.graphics.Insets bars = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            int ime = in.getInsets(WindowInsets.Type.ime()).bottom;
+            view.setPadding(bars.left, 0, bars.right, ime);
+            float d = getResources().getDisplayMetrics().density;
+            safeTop = Math.round(bars.top / d);
+            safeBottom = Math.round(Math.max(0, bars.bottom - ime) / d); // the keyboard covers the bar
+            safeArea();
+            return WindowInsets.CONSUMED;
+        });
+        setContentView(root);
         Web.app(this, web, new Bridge(this, true, this));
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -61,6 +79,7 @@ public class MainActivity extends Activity implements Bridge.Host {
             @Override
             public void onPageFinished(WebView v, String url) {
                 loaded = true;
+                safeArea();
                 deliverNotif();
             }
         });
@@ -90,8 +109,8 @@ public class MainActivity extends Activity implements Bridge.Host {
     }
 
     /**
-     * Full screen: no status bar (time, notifications) nor navigation bar; a swipe from the
-     * edge shows them for a moment.
+     * Full screen (the episode player, BrowserActivity): no status bar nor navigation bar; a
+     * swipe from the edge shows them for a moment.
      */
     static void immersive(Activity a) {
         android.view.WindowInsetsController c = a.getWindow().getInsetsController();
@@ -100,10 +119,13 @@ public class MainActivity extends Activity implements Bridge.Host {
         c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
     }
 
-    @Override
-    public void onWindowFocusChanged(boolean hasFocus) {
-        super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) immersive(this);
+    private int safeTop, safeBottom; // heights of the bars, in CSS pixels
+
+    /** The bars' heights for the page (mobile.css --sat, --sab). */
+    private void safeArea() {
+        if (web == null) return;
+        web.evaluateJavascript("document.documentElement.style.setProperty('--sat','" + safeTop + "px');"
+                + "document.documentElement.style.setProperty('--sab','" + safeBottom + "px')", null);
     }
 
     /** Keep the page out of the bars when shown, and of the camera notch. */
@@ -133,8 +155,13 @@ public class MainActivity extends Activity implements Bridge.Host {
     }
 
     @Override
-    public void token(boolean interactive, Auth.Callback cb) {
-        Auth.get(this, this, interactive, cb);
+    public void token(boolean interactive, String account, Auth.Callback cb) {
+        Auth.get(this, this, account, interactive, cb);
+    }
+
+    @Override
+    public void idToken(String clientId, String nonce, Auth.Callback cb) {
+        Auth.idToken(this, clientId, nonce, cb);
     }
 
     @Override
@@ -165,8 +192,15 @@ public class MainActivity extends Activity implements Bridge.Host {
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        if (visible == this) visible = null;
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
+        visible = this;
         Updater.inApp(this);
         // Back from voiranime: show the new progress
         if (web != null && loaded) web.evaluateJavascript("typeof renderHome === 'function' && tab !== 'calendar' && document.getElementById('home') && !document.getElementById('home').hidden && renderHome()", null);

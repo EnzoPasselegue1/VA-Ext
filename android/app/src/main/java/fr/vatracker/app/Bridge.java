@@ -37,8 +37,14 @@ import java.util.concurrent.Executors;
  */
 final class Bridge implements WebViewCompat.WebMessageListener {
     interface Host {
-        /** Google access token for Drive (Auth.java), interactive needs an activity. */
-        void token(boolean interactive, Auth.Callback cb);
+        /** Google access token for Drive (Auth.java), interactive needs an activity. account: the
+         *  email signed in with (social.js), null for the default one. */
+        void token(boolean interactive, String account, Auth.Callback cb);
+
+        /** Google id_token for the VA Tracker account (Auth.idToken): needs the app on screen. */
+        default void idToken(String clientId, String nonce, Auth.Callback cb) {
+            cb.error("Connexion possible seulement depuis l'appli ouverte");
+        }
     }
 
     static final String VOIRANIME = "^https://([\\w-]+\\.)?voiranime\\.cx/.*";
@@ -115,7 +121,16 @@ final class Bridge implements WebViewCompat.WebMessageListener {
                 open(ctx, args.getString("url"));
                 r.ok("true");
             }
-            case "token" -> host.token(args.optBoolean("interactive"), new Auth.Callback() {
+            case "token" -> host.token(args.optBoolean("interactive"), args.isNull("account") ? null : args.getString("account"), new Auth.Callback() {
+                public void ok(String token) {
+                    r.ok("{\"token\":" + JSONObject.quote(token) + "}");
+                }
+
+                public void error(String msg) {
+                    r.error(msg);
+                }
+            });
+            case "idToken" -> host.idToken(args.getString("client"), args.getString("nonce"), new Auth.Callback() {
                 public void ok(String token) {
                     r.ok("{\"token\":" + JSONObject.quote(token) + "}");
                 }
@@ -147,6 +162,11 @@ final class Bridge implements WebViewCompat.WebMessageListener {
         android.content.Intent i;
         if (url.equals("va:network-settings")) { // Réglages → DNS help (mobile.js)
             i = new android.content.Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS);
+        } else if (url.matches("^https://[\\w.-]+/dwn/[\\w-]+$") && MainActivity.visible != null) {
+            // Moon's download page: only its reCAPTCHA is shown, in a sheet (DownloadSheet)
+            android.app.Activity act = MainActivity.visible;
+            act.runOnUiThread(() -> DownloadSheet.show(act, url));
+            return;
         } else if (url.matches(VOIRANIME)) {
             i = new android.content.Intent(ctx, BrowserActivity.class).setData(Uri.parse(url));
         } else {

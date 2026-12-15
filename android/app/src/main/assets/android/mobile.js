@@ -1,5 +1,5 @@
 // Phone interface of the Android app, on top of the extension's popup (popup.js stays as is):
-// - bottom navigation bar (Ma liste, Explorer, Calendrier, Succès, Récap) and a lighter header;
+// - bottom navigation bar (Ma liste, Explorer, Calendrier, Conversations, Récap) and a lighter header;
 //   "Ma liste" keeps the popup's En cours / À voir / Finis tabs at the top;
 // - Réglages sheet (Google Drive, Exporter, Importer) instead of the footer;
 // - "Reprendre" card: the last series watched, with a button to play the next episode;
@@ -22,7 +22,7 @@ function vaMobile() {
     list: '<path d="M3 12h.01" /> <path d="M3 18h.01" /> <path d="M3 6h.01" /> <path d="M8 12h13" /> <path d="M8 18h13" /> <path d="M8 6h13" />',
   });
 
-  const sections = { home: homeEl, detail: detailEl, stats: statsEl, ach: achEl, explore: exploreEl, media: mediaEl, quiz: quizEl };
+  const sections = { home: homeEl, detail: detailEl, stats: statsEl, ach: achEl, explore: exploreEl, media: mediaEl, quiz: quizEl, friends: friendsEl, chat: chatEl, profile: profileEl };
   const LISTS = ["progress", "towatch", "finished"];
   let view = localStorage.getItem("va:view") || "list"; // "list" | "grid"
 
@@ -37,7 +37,13 @@ function vaMobile() {
   const gear = el("button", "icon-btn m-head-btn");
   gear.title = "Réglages";
   gear.append(lucide("settings", 19));
-  brand.append(site, gear);
+  // Succès: up here (Amis has its place in the bottom bar). The popup's trophy button, which
+  // popup.js marks when a coin is waiting.
+  const trophyBtn = document.getElementById("open-ach");
+  trophyBtn.classList.remove("brand-btn");
+  trophyBtn.classList.add("m-head-btn");
+  trophyBtn.replaceChildren(lucide("trophy", 19));
+  brand.append(site, trophyBtn, gear);
 
   // Search + list/grid toggle on one line
   const search = $("#home .search");
@@ -67,7 +73,7 @@ function vaMobile() {
     ["progress", "tv-minimal-play", "Ma liste"],
     ["explore", "compass", "Explorer"],
     ["calendar", "calendar", "Calendrier"],
-    ["ach", "trophy", "Succès"],
+    ["friends", "send", "Conversations"],
     ["stats", "chart-column", "Récap"],
   ];
   const navBtn = {};
@@ -84,7 +90,10 @@ function vaMobile() {
 
   function go(id) {
     buzz();
-    if (id === "ach") return showAchievements();
+    if (id === "friends") {
+      if (!friendsEl.hidden) return window.scrollTo({ top: 0, behavior: "smooth" });
+      return showFriends();
+    }
     if (id === "stats") return showStats();
     if (id === "explore") {
       if (!exploreEl.hidden) return window.scrollTo({ top: 0, behavior: "smooth" });
@@ -103,7 +112,8 @@ function vaMobile() {
   }
 
   function current() {
-    if (!achEl.hidden) return "ach";
+    if (!friendsEl.hidden || !chatEl.hidden || (!mediaEl.hidden && ["friends", "chat"].includes(mediaFrom))) return "friends";
+    if (!achEl.hidden || !profileEl.hidden) return null;
     if (!statsEl.hidden) return "stats";
     if (!detailEl.hidden && detailFrom === "stats") return "stats";
     if (!exploreEl.hidden || !quizEl.hidden || (!mediaEl.hidden && ["explore", "quiz"].includes(mediaFrom))) return "explore";
@@ -113,14 +123,17 @@ function vaMobile() {
   function syncNav() {
     const on = navBtn[current()];
     for (const b of Object.values(navBtn)) b.classList.toggle("active", b === on);
+    ind.style.opacity = on ? "" : "0"; // Succès: a screen of the header, no tab
+    // A conversation: full screen, the input at the bottom
+    document.documentElement.classList.toggle("in-chat", !chatEl.hidden);
     if (on) ind.style.transform = `translateX(${on.offsetLeft + on.offsetWidth / 2 - 28}px)`;
   }
   new ResizeObserver(syncNav).observe(nav);
 
-  // Coin to discover: dot on Succès (popup.js marks the header trophy button)
-  const trophy = document.getElementById("open-ach");
-  const syncDot = () => navBtn.ach.classList.toggle("dot", trophy.classList.contains("has-new"));
-  new MutationObserver(syncDot).observe(trophy, { attributes: true, attributeFilter: ["class"] });
+  // Friend request or message waiting: dot on Amis (friends.js marks the popup's Amis button)
+  const friendsBtn = document.getElementById("open-friends");
+  const syncDot = () => navBtn.friends.classList.toggle("dot", friendsBtn.classList.contains("has-new"));
+  new MutationObserver(syncDot).observe(friendsBtn, { attributes: true, attributeFilter: ["class"] });
   syncDot();
 
   // Screen changes: nav state + entrance animation
@@ -157,8 +170,25 @@ function vaMobile() {
     g.append(t, d, row);
     panel.append(g);
   };
+  // Profile (profile.js): my photo and pseudo, opens the Profil screen
+  const me = el("button", "m-profile");
+  const drawMe = (p) => {
+    const t = el("span", "m-profile-text");
+    const n = el("b");
+    n.textContent = p ? p.name : "Mon profil";
+    const d = el("small");
+    d.textContent = p ? "Photo, pseudo, anime préféré" : "Se connecter pour discuter avec tes amis";
+    t.append(n, d);
+    me.replaceChildren(p ? avatarEl(p.name, 46, SB.photo(p)) : lucide("circle-user", 30), t, lucide("chevron-right", 18));
+  };
+  onProfile(drawMe);
+  me.addEventListener("click", () => {
+    closeSheet();
+    showProfile();
+  });
+  group("Profil", "", me);
+  me.closest(".m-group").querySelector(".m-group-desc").remove();
   const footer = $("#home footer");
-  group("Synchro Google Drive", "Ta liste, tes abonnements et tes succès, sur tous tes appareils.", document.getElementById("cloud"));
   group(
     "Sauvegarde",
     "Toutes les données dans un fichier (dossier Téléchargements).",
@@ -324,7 +354,7 @@ function vaMobile() {
     const last = VA.lastWatched(a);
     const lv = a.lastVisited;
     const nextUrl = VA.nextUrl(a);
-    const pending = lv && !VA.seen(a, lv.num) ? lv.num : null; // opened, not finished
+    const pending = VA.pendingVisit(a)?.num || null; // opened, not finished
     const card = el("div", "m-resume");
     const bg = el("div", "m-resume-bg");
     const poster = el("div", "m-resume-cover");
@@ -348,12 +378,19 @@ function vaMobile() {
     const label = pending ? `Reprendre l'ép. ${pending}` : (nextUrl || a.upTo) && last ? `Épisode ${nextNum(last)}` : "Ouvrir la série";
     play.append(lucide("play", 16), label);
     // Only episodes seen before: the next one's link from the series' page
-    if (!nextUrl && !pending && a.upTo) VOIR.episodeUrl(a.slug, nextNum(last)).then((u) => u && (play.href = u)).catch(() => {});
+    const dl = downloadLink(play.href, "m-dl");
+    if (!nextUrl && !pending && a.upTo) VOIR.episodeUrl(a.slug, nextNum(last)).then((u) => u && ((play.href = u), (dl.dataset.url = u), (dl.href = downloadUrl(u)))).catch(() => {});
+    dl.addEventListener("click", (e) => {
+      e.stopPropagation();
+      buzz(12);
+    });
     play.addEventListener("click", (e) => {
       e.stopPropagation();
       buzz(12);
     });
-    body.append(kicker, title, info, play);
+    const row = el("div", "m-play-row");
+    row.append(play, dl);
+    body.append(kicker, title, info, row);
     card.append(bg, poster, body);
     card.addEventListener("click", () => showDetail(a.slug, "home"));
     return card;

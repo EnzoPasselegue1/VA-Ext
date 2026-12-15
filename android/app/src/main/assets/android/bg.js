@@ -1,4 +1,5 @@
-// Run by CheckWorker.java every 15 min: background.js's check, then the Drive sync.
+// Run by CheckWorker.java every 15 min: background.js's check, the Drive sync, then the
+// friends' news.
 (async () => {
   const bg = vaEnsureBackground();
   try {
@@ -11,5 +12,6 @@
   } catch (e) {
     console.warn("VA Tracker: sync failed", e);
   }
+  await bg.social(); // friend requests and recommendations (social.js)
   chrome.__call("bgDone");
 })();

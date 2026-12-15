@@ -37,7 +37,7 @@ public class CheckWorker extends Worker {
         main.post(() -> {
             WebView w = new WebView(ctx);
             page[0] = w;
-            Web.app(ctx, w, new Bridge(ctx, true, (interactive, cb) -> Auth.get(ctx, null, false, cb)));
+            Web.app(ctx, w, new Bridge(ctx, true, (interactive, account, cb) -> Auth.get(ctx, null, account, false, cb)));
             w.setWebViewClient(new WebViewClient() {
                 @Override
                 public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {

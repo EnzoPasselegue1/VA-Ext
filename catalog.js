@@ -16,7 +16,7 @@ let mediaFrom = "home"; // screen the sheet's "back" returns to
 document.getElementById("open-explore").addEventListener("click", () => showExplore());
 document.getElementById("explore-back").addEventListener("click", () => showHome());
 document.getElementById("media-back").addEventListener("click", () =>
-  mediaFrom === "explore" ? showExplore() : mediaFrom === "quiz" ? showQuiz() : showHome()
+  mediaFrom === "explore" ? showExplore() : mediaFrom === "quiz" ? showQuiz() : mediaFrom === "friends" ? showFriends() : mediaFrom === "chat" && chat ? showChat(chat.friend) : showHome()
 );
 
 // ---- Matching the catalogue with my series ----
@@ -464,6 +464,8 @@ function mediaSheet(m, ids, index, subs, current) {
     open.addEventListener("click", () => showDetail(mineNow.slug, "home"));
     actions.append(open);
   } else actions.append(play, watchButton(m, ids, { label: true }));
+  // To friends (friends.js)
+  actions.append(recommendButton({ id: m.id, title: AL.title(m), cover: m.coverImage?.large }, { label: !!mineNow }));
 
   // Releases (while airing)
   let bell = null;
@@ -515,6 +517,7 @@ function mediaSheet(m, ids, index, subs, current) {
     play.replaceChildren(lucide("play", 14), page?.first ? `Regarder l'ép. ${page.first.n}` : "Regarder sur voiranime");
     // (watchFrom moves the button into its box: the box takes its place, first in the row)
     if (!mineNow && page?.last?.n > page?.first?.n) actions.prepend(watchFrom(m, slug, page, play));
+    if (page?.first) actions.append(downloadControl(page.eps, page.first.n));
     if (page?.summary) sum.textContent = page.summary;
   })();
   if (english) {
@@ -563,6 +566,88 @@ function watchFrom(m, slug, page, play) {
     chrome.tabs.create({ url });
   });
   box.append(play, pick, note);
+  return box;
+}
+
+// ---- Download shortcut ----
+// "Télécharger": the episode opens in a background tab (muted) on the Moon player, and
+// player.js (page "#va-dl") clicks the player's own download arrow there. Nothing is shown.
+function downloadUrl(url) {
+  const u = new URL(url);
+  u.searchParams.set("host", "LECTEUR MOON");
+  u.hash = "va-dl";
+  return u.href;
+}
+
+// Moon's download page of an episode: the player's address (/e/<id>, in the episode page) with
+// /dwn/<id> instead. It asks the viewer for a reCAPTCHA, then counts down and downloads.
+async function moonDownloadPage(url) {
+  const html = await VOIR.get(url);
+  const m = html.match(/var\s+thisChapterSources\s*=\s*(\{.*?\});/s);
+  const code = m && JSON.parse(m[1])["LECTEUR MOON"];
+  const src = code && new DOMParser().parseFromString(code, "text/html").querySelector("iframe")?.getAttribute("src");
+  if (!src || !/\/e\/[\w-]+/.test(src)) return null;
+  return src.replace(/\/e\/([\w-]+)/, "/dwn/$1");
+}
+
+async function downloadHidden(url, btn) {
+  const say = (text, ms = 2500) => {
+    if (!btn) return;
+    const old = btn.innerHTML;
+    btn.textContent = text;
+    setTimeout(() => (btn.innerHTML = old), ms);
+  };
+  let page = null;
+  try {
+    page = await moonDownloadPage(url);
+  } catch {}
+  if (!page) return say("Pas de lecteur Moon pour cet épisode", 3500);
+  try {
+    await chrome.tabs.create({ url: page, active: true });
+  } catch {
+    window.open(page, "_blank");
+  }
+  say("Page de téléchargement ouverte");
+}
+
+// A single episode: an arrow link
+function downloadLink(url, cls = "") {
+  const a = document.createElement("a");
+  a.className = cls;
+  a.href = downloadUrl(url || "");
+  a.title = "Télécharger cet épisode (Moon, en arrière-plan)";
+  a.append(lucide("download", 14));
+  a.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    downloadHidden(a.dataset.url || url);
+  });
+  return a;
+}
+
+// "Télécharger" + its episode list: eps = { n: url } (or a promise of it), first = episode chosen at first
+function downloadControl(eps, first) {
+  const box = el("div", "dl-split");
+  const btn = el("button", "btn dl-btn");
+  btn.type = "button";
+  btn.append(lucide("download", 14), "Télécharger");
+  const picker = el("span", "dl-pick");
+  box.append(btn, picker);
+  let table = {};
+  let chosen = first;
+  btn.addEventListener("click", () => {
+    const url = table[chosen];
+    if (url) downloadHidden(url, btn);
+  });
+  Promise.resolve(eps)
+    .then((e) => {
+      table = e || {};
+      const nums = Object.keys(table).map(Number).filter(Number.isInteger).sort((a, b) => a - b);
+      if (!nums.length) return box.remove();
+      if (!(chosen in table)) chosen = nums[nums.length - 1];
+      picker.append(episodeSelect(nums, chosen, (n) => (chosen = n)));
+    })
+    .catch(() => box.remove());
   return box;
 }
 

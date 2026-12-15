@@ -222,6 +222,18 @@ function detail(anime) {
         .catch(() => {});
     }
   }
+  // "Télécharger" + episode list, on Moon in a background tab (see catalog.js)
+  {
+    const nextN = last ? Math.floor(parseFloat(last)) + 1 : 1;
+    actions.append(downloadControl(VOIR.page(anime.slug).then((p) => p.eps), nextN));
+  }
+  // To friends (friends.js): the series found on AniList when clicked
+  actions.append(
+    recommendButton(async () => {
+      const m = await AL.find(anime.title);
+      return m && { id: m.id, title: AL.title(m), cover: m.coverImage?.large };
+    }, { label: !actions.childElementCount })
+  );
   const del = el("button", "btn danger");
   del.title = "Supprimer cet anime et son historique";
   del.append(lucide("trash-2", 14), "Supprimer");
@@ -281,12 +293,13 @@ function detail(anime) {
 
   const list = el("div", "eps");
   // Last opened episode not marked yet (e.g. latest episode out, no "next" page to trigger the question)
-  if (lv && !VA.seen(anime, lv.num)) {
+  const pendingLv = VA.pendingVisit(anime);
+  if (pendingLv) {
     const mark = el("button", "mark-last");
     mark.title = "Dernier épisode ouvert sur le site";
-    mark.append(lucide("circle-plus", 16), `Marquer l'ép. ${lv.num} comme vu`);
+    mark.append(lucide("circle-plus", 16), `Marquer l'ép. ${pendingLv.num} comme vu`);
     mark.addEventListener("click", async () => {
-      anime.watched[lv.num] = { url: lv.url, nextUrl: lv.nextUrl, at: Date.now() };
+      anime.watched[pendingLv.num] = { url: pendingLv.url, nextUrl: pendingLv.nextUrl, at: Date.now() };
       await VA.save(anime);
       showDetail(anime.slug);
     });
@@ -318,7 +331,9 @@ function detail(anime) {
       showDetail(anime.slug);
     });
     const skips = el("span", "skips");
-    item.append(ok, a, skips, date, x);
+    // Shortcut: opens the episode and clicks the player's download arrow (see player.js)
+    const dl = downloadLink(anime.watched[num].url || anime.url, "dl");
+    item.append(ok, a, skips, date, dl, x);
     list.append(item);
     skipBadges(skips, anime.slug, num);
   });
@@ -1010,6 +1025,8 @@ async function achDot() {
 achDot();
 
 // ---- Google Drive sync (cloud.js, run by background.js) ----
+// Turned on by the sign-in (social.js SB.login, same Google account), off by "Se déconnecter".
+// Its state and "sync now" are in the Profil screen (profile.js shows cloudBox there).
 
 const cloudBox = document.getElementById("cloud");
 
@@ -1026,7 +1043,7 @@ function renderCloud(st, busy = false) {
     label.textContent = "Synchro…";
   } else if (!st.on) {
     b.append(lucide("cloud", 14));
-    label.textContent = "Google Drive";
+    label.textContent = "Activer la synchro";
     b.title = "Synchroniser avec ton compte Google (autres PC, appli Android)";
   } else if (st.error === "auth") {
     b.classList.add("err");
@@ -1048,16 +1065,6 @@ function renderCloud(st, busy = false) {
   b.disabled = busy;
   b.addEventListener("click", () => cloudRun(!st.on || st.error === "auth" ? "connect" : "sync"));
   cloudBox.replaceChildren(b);
-  if (st.on && !busy) {
-    const out = el("button", "ghost out");
-    out.title = "Déconnecter Google Drive";
-    out.append(lucide("log-out", 13));
-    out.addEventListener("click", async () => {
-      if (!confirm("Arrêter la synchro avec Google Drive sur ce PC ? Tes données restent sur ce PC et sur Drive.")) return;
-      renderCloud(await cloudAsk("disconnect"));
-    });
-    cloudBox.append(out);
-  }
 }
 
 function syncAgo(at) {
@@ -1089,58 +1096,15 @@ async function syncSnapshot() {
   return JSON.stringify(await chrome.storage.sync.get(null));
 }
 
-// On opening: show the state, and sync in the background if connected (else: invite)
+// On opening: show the state, and sync in the background if connected
 cloudState().then((st) => {
   renderCloud(st);
   if (st.on) cloudRun("sync");
-  else setTimeout(cloudInvite, 700);
 });
-
-// Not connected: suggest it in a window. "Plus tard": again in 3 days; or never again.
-const INVITE_AGAIN = 3 * 86400000;
-async function cloudInvite() {
-  const { "cloud:invite": inv = {} } = await chrome.storage.local.get("cloud:invite");
-  if (inv.never || Date.now() - (inv.later || 0) < INVITE_AGAIN) return;
-  if (document.querySelector(".reveal, .ach-modal")) return; // a coin is being revealed
-  if ((await cloudState()).on) return;
-  const save = (v) => chrome.storage.local.set({ "cloud:invite": v });
-
-  const overlay = el("div", "ach-modal cloud-invite");
-  const box = el("div", "ach-modal-box");
-  const icon = el("div", "invite-icon");
-  icon.append(lucide("cloud", 34));
-  const name = el("div", "ach-modal-name");
-  name.textContent = "Synchronise avec Google";
-  const desc = el("div", "invite-text");
-  desc.textContent = "Connecte ton compte Google pour retrouver ta liste, tes abonnements et tes succès "
-    + "sur ton téléphone et tes autres ordinateurs. VA Tracker n'utilise que son dossier caché "
-    + "sur ton Drive : il ne voit aucun de tes fichiers.";
-  const go = el("button", "btn primary");
-  go.append(lucide("cloud", 14), "Se connecter");
-  const later = el("button", "btn ghost");
-  later.textContent = "Plus tard";
-  const never = el("button", "invite-never");
-  never.textContent = "Ne plus demander";
-  const btns = el("div", "invite-btns");
-  btns.append(later, go);
-  box.append(icon, name, desc, btns, never);
-  overlay.append(box);
-
-  const close = () => overlay.remove();
-  // Closed any other way (outside, Android back): like "Plus tard"
-  save({ later: Date.now() });
-  overlay.addEventListener("click", (e) => e.target === overlay && close());
-  later.addEventListener("click", close);
-  never.addEventListener("click", () => {
-    save({ never: true });
-    close();
-  });
-  go.addEventListener("click", () => {
-    close();
-    cloudRun("connect");
-  });
-  document.body.append(overlay);
-}
+// Signed in or out (from here or the background): redraw
+chrome.storage.onChanged.addListener((ch, area) => {
+  if (area === "local" && ch["cloud:state"] && !cloudBox.classList.contains("busy")) renderCloud(ch["cloud:state"].newValue || { on: false });
+});
 
 // ---- Autoplay setting (content.js / player.js) ----
 
