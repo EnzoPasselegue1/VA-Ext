@@ -86,7 +86,7 @@ final class Web {
                     + "\nfunction vaBackgroundInit() { const importScripts = () => {};\n"
                     + asset(ctx, "cloud.js") + "\n" + asset(ctx, "background.js")
                     + "\nreturn { check, sync: () => CLOUD.sync(), social }; }"
-                    + "\n" + asset(ctx, "android/mobile.js")
+                    + "\n" + asset(ctx, "android/files.js") + "\n" + asset(ctx, "android/mobile.js")
                     + "\ndocument.addEventListener('DOMContentLoaded', () => { if (!location.pathname.endsWith('popup.html')) return;"
                     + " vaEnsureBackground(); try { vaMobile(); } catch (e) { console.error('vaMobile', e); } });";
         }
