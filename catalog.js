@@ -15,7 +15,9 @@ let mediaFrom = "home"; // screen the sheet's "back" returns to
 
 document.getElementById("open-explore").addEventListener("click", () => showExplore());
 document.getElementById("explore-back").addEventListener("click", () => showHome());
-document.getElementById("media-back").addEventListener("click", () => (mediaFrom === "explore" ? showExplore() : showHome()));
+document.getElementById("media-back").addEventListener("click", () =>
+  mediaFrom === "explore" ? showExplore() : mediaFrom === "quiz" ? showQuiz() : showHome()
+);
 
 // ---- Matching the catalogue with my series ----
 
@@ -96,7 +98,7 @@ async function renderToWatch(root, q) {
     const go = el("button", "btn primary");
     go.append(lucide("compass", 14), "Explorer le catalogue");
     go.addEventListener("click", () => showExplore());
-    e.append(go);
+    e.append(go, quizButton());
     return root.append(e);
   }
   if (!shown.length) root.append(noMatch("Pas dans « À voir »."));
@@ -207,11 +209,19 @@ function dots() {
   return d;
 }
 
+// "Trouver quoi regarder": the questionnaire (quiz.js), offered where the lists are empty
+function quizButton() {
+  const b = el("button", "btn quiz-cta");
+  b.append(lucide("sparkles", 14), "Trouver quoi regarder");
+  b.addEventListener("click", () => showQuiz());
+  return b;
+}
+
 // ---- Explorer ----
 
 const EX_FILTERS = [
   ["trending", "Tendances", "flame", () => ({ sort: "TRENDING_DESC" })],
-  ["season", "Cette saison", "sparkles", () => ({ sort: "POPULARITY_DESC", ...AL.season() })],
+  ["season", "Cette saison", "calendar", () => ({ sort: "POPULARITY_DESC", ...AL.season() })],
   ["popular", "Populaires", "star", () => ({ sort: "POPULARITY_DESC" })],
   ["top", "Mieux notés", "award", () => ({ sort: "SCORE_DESC" })],
   ...Object.entries(AL.GENRES).map(([g, label]) => ["genre:" + g, label, null, () => ({ sort: "POPULARITY_DESC", genre: g })]),
@@ -240,6 +250,11 @@ function buildExplore() {
   search.append(lucide("search", 15), input);
   clearable(search);
   const chips = el("div", "ex-chips");
+  // "Pour toi": the questionnaire and its recommendations (quiz.js), not a filter of the grid
+  const forYou = el("button", "chip for-you");
+  forYou.append(lucide("sparkles", 12), "Pour toi");
+  forYou.addEventListener("click", () => showQuiz());
+  chips.append(forYou);
   for (const [id, label, icon] of EX_FILTERS) {
     const c = el("button", "chip" + (id.startsWith("genre:") ? " genre" : ""));
     c.dataset.f = id;
@@ -271,7 +286,7 @@ function buildExplore() {
 function exSet({ filter = ex.filter, query = "" }) {
   ex.filter = filter;
   ex.query = query.length >= 2 ? query : "";
-  for (const c of ex.chips.children) c.classList.toggle("active", !ex.query && c.dataset.f === ex.filter);
+  for (const c of ex.chips.querySelectorAll("[data-f]")) c.classList.toggle("active", !ex.query && c.dataset.f === ex.filter);
   ex.token++;
   ex.page = 0;
   ex.hasMore = true;

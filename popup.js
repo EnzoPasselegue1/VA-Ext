@@ -91,6 +91,8 @@ async function renderHome() {
               : "Ouvre un épisode sur voiranime.cx pour commencer."
       )
     );
+    // Nothing started yet: help choosing
+    if (!q && filter === "all" && tab === "progress") listEl.lastChild.append(quizButton());
     return;
   }
   animes.forEach((a) => listEl.append(row(a)));
