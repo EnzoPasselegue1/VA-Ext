@@ -22,7 +22,7 @@ html.mobile #home header { padding: 14px 16px 12px; }
 html.mobile .brand { margin-bottom: 12px; gap: 10px; }
 /* The logo alone, as in the other apps */
 html.mobile .brand .logo { width: 40px; height: 40px; }
-html.mobile .site-link, html.mobile #open-friends, html.mobile #open-profile, html.mobile #open-stats, html.mobile #open-explore { display: none !important; }
+html.mobile .site-link, html.mobile #open-friends, html.mobile #open-profile, html.mobile #open-explore { display: none !important; }
 /* Succès button in the header: the coin waiting is shown there (popup.css) */
 html.mobile #open-ach.has-new::after { top: 6px; right: 6px; }
 /* A conversation: the whole screen, no bottom bar, the input above the keyboard */

@@ -47,7 +47,12 @@ function vaMobile() {
   trophyBtn.classList.remove("brand-btn");
   trophyBtn.classList.add("m-head-btn");
   trophyBtn.replaceChildren(lucide("trophy", 19));
-  brand.append(site, trophyBtn, gear);
+  // Récap: up here too (popup's chart button)
+  const statsBtn = document.getElementById("open-stats");
+  statsBtn.classList.remove("brand-btn");
+  statsBtn.classList.add("m-head-btn");
+  statsBtn.replaceChildren(lucide("chart-column", 19));
+  brand.append(site, statsBtn, trophyBtn, gear);
 
   // Search + list/grid toggle on one line
   const search = $("#home .search");
@@ -79,7 +84,6 @@ function vaMobile() {
     ["calendar", "calendar", "Calendrier"],
     ["friends", "send", "Conversations"],
     ["files", "folder-play", "Fichiers"],
-    ["stats", "chart-column", "Récap"],
   ];
   const navBtn = {};
   for (const [id, icon, label] of TABS) {
@@ -105,7 +109,6 @@ function vaMobile() {
       files.show();
       return window.scrollTo(0, 0);
     }
-    if (id === "stats") return showStats();
     if (id === "explore") {
       if (!exploreEl.hidden) return window.scrollTo({ top: 0, behavior: "smooth" });
       return showExplore();
@@ -125,9 +128,7 @@ function vaMobile() {
   function current() {
     if (!files.el.hidden) return "files";
     if (!friendsEl.hidden || !chatEl.hidden || (!mediaEl.hidden && ["friends", "chat"].includes(mediaFrom))) return "friends";
-    if (!achEl.hidden || !profileEl.hidden) return null;
-    if (!statsEl.hidden) return "stats";
-    if (!detailEl.hidden && detailFrom === "stats") return "stats";
+    if (!achEl.hidden || !profileEl.hidden || !statsEl.hidden || (!detailEl.hidden && detailFrom === "stats")) return null;
     if (!exploreEl.hidden || !quizEl.hidden || (!mediaEl.hidden && ["explore", "quiz"].includes(mediaFrom))) return "explore";
     return tab === "calendar" && !homeEl.hidden ? "calendar" : "progress";
   }
