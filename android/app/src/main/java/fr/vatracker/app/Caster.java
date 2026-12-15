@@ -49,6 +49,7 @@ final class Caster {
     private final Activity activity;
     private final WebView web;
     private final ImageButton button;
+    private boolean fullscreen; // the video fills the screen: the button would sit on top of it
     private CastContext cast;
     private MediaRouter router;
     private MediaRouteSelector selector;
@@ -179,6 +180,12 @@ final class Caster {
         }
     }
 
+    /** The video goes full screen (or back): the button is hidden over it. */
+    void setFullscreen(boolean on) {
+        fullscreen = on;
+        refresh();
+    }
+
     /** New page: its video is not known yet. */
     void onPage() {
         media = null;
@@ -204,7 +211,7 @@ final class Caster {
         if (Dns.debug) Log.d(TAG, "devices " + devices().size() + (on ? " (connected)" : "") + (media != null ? " media" : ""));
         button.setImageResource(on ? R.drawable.ic_cast_on : R.drawable.ic_cast);
         button.setColorFilter(on ? 0xFFF97316 : 0xFFFFFFFF);
-        button.setVisibility(cast != null ? View.VISIBLE : View.GONE); // hidden only without Google Play services
+        button.setVisibility(cast != null && !fullscreen ? View.VISIBLE : View.GONE); // hidden without Google Play services, and over a full-screen video
         if (chooser != null) chooser.run();
     }
 

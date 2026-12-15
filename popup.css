@@ -1780,3 +1780,4 @@ html.gated body > :not(.gate) { display: none !important; }
 .gate-google:disabled { opacity: 0.6; cursor: default; }
 .gate-legal { color: var(--muted); font-size: 11px; line-height: 1.5; }
 .gate-legal a { color: var(--accent-text); }
+.dl-split .ep-select-btn:disabled { cursor: default; }
