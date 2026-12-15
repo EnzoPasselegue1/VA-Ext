@@ -112,8 +112,10 @@ function vaChrome(bridge, full) {
     action: { setBadgeText() {}, setBadgeBackgroundColor() {} },
     tabs: { create: ({ url }) => call("open", { url }) },
     identity: {
-      getAuthToken: ({ interactive } = {}) => call("token", { interactive: !!interactive }),
+      getAuthToken: ({ interactive, email } = {}) => call("token", { interactive: !!interactive, account: email || null }),
       removeCachedAuthToken: ({ token }) => call("clearToken", { token }),
+      // VA Tracker account (social.js): Google id_token from the system account picker
+      getIdToken: ({ nonce, client }) => call("idToken", { nonce, client }).then((r) => r.token),
     },
   });
 
@@ -158,7 +160,7 @@ function vaBack() {
     overlay.remove();
     return true;
   }
-  for (const id of ["media-back", "quiz-back", "back", "stats-back", "ach-back", "explore-back"]) {
+  for (const id of ["media-back", "quiz-back", "back", "stats-back", "ach-back", "explore-back", "friends-back", "chat-back", "profile-back"]) {
     const b = document.getElementById(id);
     if (b && b.offsetParent) {
       b.click();

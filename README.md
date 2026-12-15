@@ -55,9 +55,11 @@ de **VA Tracker**. L'icône reste visible dans la barre : un clic ouvre la liste
 
 ### Étape 6 : c'est parti
 
-1. Aller sur [voiranime.cx](https://voiranime.cx) et lancer un épisode : il est ajouté tout
+1. Ouvrir la popup et cliquer **Continuer avec Google** : un seul compte pour ton profil,
+   tes conversations et la synchro de ta progression.
+2. Aller sur [voiranime.cx](https://voiranime.cx) et lancer un épisode : il est ajouté tout
    seul à la liste.
-2. Pour être prévenu des sorties, s'abonner à des séries avec la 🔔 dans l'onglet
+3. Pour être prévenu des sorties, s'abonner à des séries avec la 🔔 dans l'onglet
    **Calendrier**. Si aucune notification n'arrive, vérifier que les notifications de Chrome
    sont autorisées dans les réglages du système (Windows : Paramètres → Notifications).
 
@@ -72,7 +74,9 @@ compte Google, si Chrome est connecté et que la synchronisation des **Extension
 - **tous les sites** : les lecteurs vidéo de voiranime changent souvent d'adresse. L'extension
   ne s'active que dans les lecteurs intégrés à voiranime.cx, et ne lit rien ailleurs.
 
-Aucun compte n'est demandé, rien n'est envoyé ailleurs que vers AniList, AniSkip et voiranime.
+La connexion Google sert au compte VA Tracker (profil, amis, messages, hébergés chez Supabase)
+et à la synchro dans ton Google Drive. Ta progression n'est envoyée nulle part ailleurs que
+dans ton Drive. Détails : [règles de confidentialité](https://enzopasselegue1.github.io/VA-Ext/confidentialite.html).
 
 ### Ça ne marche pas ?
 
@@ -138,19 +142,35 @@ la légendaire). Le bouton 🏆 s'agite
 tant qu'il reste des pièces à découvrir, et les succès débloqués en marquant un générique
 s'annoncent directement sur la vidéo.
 
+## Conversations et profil
+
+Le bouton ✈ (en bas sur l'appli) ouvre les **Conversations** :
+- **Ajouter un ami** : 👤+ en haut affiche ton code ami (à partager) et le champ pour entrer
+  celui d'un ami. Pas de recherche publique : on ne peut t'ajouter qu'avec ton code.
+- **Discuter** : messages texte, et 🍿 pour recommander un anime (carte cliquable). Le bouton
+  « Recommander » existe aussi sur la fiche de chaque anime. « Vu » s'affiche quand ton ami a
+  lu ; appuie sur un de tes messages pour le supprimer.
+- Les messages sont effacés automatiquement au bout de **12 mois**.
+
+Le **Profil** (ta photo en haut de la popup, ou ⚙ Réglages sur l'appli) : photo (celle de
+Google, ou une autre), pseudo, anime préféré, synchro Drive, déconnexion et suppression du
+compte. Tes amis voient ta photo, ton pseudo et ton anime préféré, jamais ta progression.
+
 ## Synchro Google Drive
 
-En bas de la popup, **Google Drive** connecte l'extension à ton compte Google : progression,
+La connexion Google active aussi la synchro avec ton Drive : progression,
 abonnements, succès et génériques marqués sont gardés dans un fichier caché de ton Drive
 (invisible dans Drive, accessible seulement à VA Tracker). Il sert à retrouver tes données sur
 un autre PC ou dans l'appli Android.
 
 - La synchro se fait toute seule : à l'ouverture de la popup, 30 s après chaque changement et
-  tous les quarts d'heure. Le bouton indique la dernière synchro (clic : synchroniser
-  maintenant) ; ⎋ à côté pour déconnecter.
+  tous les quarts d'heure. Dans le **Profil**, le bouton indique la dernière synchro (clic :
+  synchroniser maintenant). « Se déconnecter » arrête la synchro.
 - Si tu as utilisé deux appareils entre deux synchros, tout est fusionné : épisodes vus des
   deux côtés, abonnements ajoutés ou retirés, compteurs de succès.
-- Sur PC, nécessite Google Chrome connecté à un compte Google.
+- Sur PC, la synchro utilise le compte Google connecté à Chrome : connecte-toi au compte VA
+  Tracker avec le même pour que tout soit au même endroit. Sur l'appli, c'est automatiquement
+  le compte choisi à la connexion.
 - N'importe quel compte Google peut se connecter. Google peut afficher l'adresse du projet
   au lieu du nom « VA Tracker » sur son écran de connexion : c'est normal.
 
@@ -160,8 +180,8 @@ un autre PC ou dans l'appli Android.
 ## Appli Android
 
 La même chose sur téléphone : la liste de tes animes, voiranime dans l'appli avec le bouton
-**Passer l'opening**, le calendrier avec notifications de sortie, les succès, et la synchro
-Google Drive avec le PC. Android 11 ou plus récent.
+**Passer l'opening**, le calendrier avec notifications de sortie, les succès, les conversations
+avec tes amis, et la synchro Google Drive avec le PC. Android 11 ou plus récent.
 
 ### Installer l'appli
 
@@ -184,10 +204,14 @@ Google Drive avec le PC. Android 11 ou plus récent.
   (DNS chiffré), donc voiranime s'ouvre sans rien régler. Si ce n'est pas le cas : ⚙ Réglages →
   **voiranime ne s'ouvre pas ?**
 - **Reprendre** : le dernier anime regardé, avec un bouton pour lancer l'épisode suivant.
-- Barre du bas : En cours, Finis, Calendrier, Succès, Récap.
+- Au premier lancement : **Continuer avec Google** (une seule fois, les mises à jour gardent
+  la connexion).
+- Barre du bas : Ma liste, Explorer, Calendrier, Conversations, Récap. Les succès sont en
+  haut (🏆).
 - Gestes : tirer la liste vers le bas pour synchroniser, glisser un anime vers la droite
   (favori) ou vers la gauche (terminé).
-- **⚙ Réglages** : Google Drive (synchro avec le PC), Exporter, Importer.
+- **⚙ Réglages** : Profil (photo, pseudo, anime préféré, synchro Drive, déconnexion),
+  Exporter, Importer.
 
 ### Mettre à jour l'appli
 

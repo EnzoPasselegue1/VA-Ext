@@ -14,8 +14,10 @@
         <h1>Mes animes</h1>
         <a class="site-link icon-btn brand-btn" href="https://voiranime.cx/" target="_blank" title="Ouvrir voiranime.cx"><span data-icon="tv" data-size="17"></span></a>
         <button id="open-explore" class="icon-btn brand-btn" title="Explorer le catalogue"><span data-icon="compass" data-size="17"></span></button>
+        <button id="open-friends" class="icon-btn brand-btn" title="Conversations"><span data-icon="send" data-size="17"></span></button>
         <button id="open-ach" class="icon-btn brand-btn" title="Succès"><span data-icon="trophy" data-size="17"></span></button>
         <button id="open-stats" class="icon-btn brand-btn" title="Récap"><span data-icon="chart-column" data-size="17"></span></button>
+        <button id="open-profile" class="icon-btn brand-btn profile-btn" title="Mon profil"></button>
       </div>
       <div class="tabs">
         <button data-tab="progress" class="active">En cours</button>
@@ -39,8 +41,8 @@
       <input id="autoplay" type="checkbox" class="switch">
     </label>
 
+    <div hidden><div id="cloud" class="cloud"></div><!-- shown in Profil (profile.js) --></div>
     <footer>
-      <div id="cloud" class="cloud"></div>
       <button id="dns-help" class="ghost dns-btn" title="voiranime ne s'ouvre pas ? Solution en 1 minute (DNS)"><span data-icon="globe" data-size="14"></span>Site bloqué ?</button>
       <button id="export" class="ghost icon-only" title="Exporter : sauvegarder toutes tes données dans un fichier"><span data-icon="download" data-size="15"></span><span class="lbl">Exporter</span></button>
       <label class="ghost icon-only" title="Importer : restaurer une sauvegarde"><span data-icon="upload" data-size="15"></span><span class="lbl">Importer</span><input id="import" type="file" accept="application/json" hidden></label>
@@ -101,6 +103,40 @@
     <main id="quiz-body"></main>
   </section>
 
+  <!-- Screen 8: conversations with friends (friends.js, social.js) -->
+  <section id="friends" hidden>
+    <header class="detail-bar">
+      <button id="friends-back" class="icon-btn" title="Retour"><span data-icon="arrow-left" data-size="18"></span></button>
+      <span>Conversations</span>
+      <button id="friends-add" class="icon-btn fr-add-btn" title="Ajouter un ami · mon code" hidden><span data-icon="user-plus" data-size="18"></span></button>
+    </header>
+    <main id="friends-body"></main>
+  </section>
+
+  <!-- Screen 9: a conversation with a friend (friends.js) -->
+  <section id="chat" hidden>
+    <header class="detail-bar chat-top">
+      <button id="chat-back" class="icon-btn" title="Retour"><span data-icon="arrow-left" data-size="18"></span></button>
+      <div id="chat-head" class="chat-head"></div>
+      <button id="chat-remove" class="icon-btn" title="Retirer de mes amis"><span data-icon="user-minus" data-size="16"></span></button>
+    </header>
+    <main id="chat-body" class="chat-body"></main>
+    <form id="chat-form" class="chat-form">
+      <button type="button" id="chat-reco" class="chat-reco" title="Recommander un anime"><span data-icon="popcorn" data-size="19"></span></button>
+      <textarea rows="1" maxlength="1000" placeholder="Écris un message…"></textarea>
+      <button class="chat-send" title="Envoyer"><span data-icon="send" data-size="17"></span></button>
+    </form>
+  </section>
+
+  <!-- Screen 10: my profile, what friends see (profile.js) -->
+  <section id="profile" hidden>
+    <header class="detail-bar">
+      <button id="profile-back" class="icon-btn" title="Retour"><span data-icon="arrow-left" data-size="18"></span></button>
+      <span>Mon profil</span>
+    </header>
+    <main id="profile-body"></main>
+  </section>
+
   <script src="icons.js"></script>
   <script src="storage.js"></script>
   <script src="achievements.js"></script>
@@ -109,6 +145,10 @@
   <script src="calendar.js"></script>
   <script src="catalog.js"></script>
   <script src="quiz.js"></script>
+  <script src="social.js"></script>
+  <script src="friends.js"></script>
+  <script src="profile.js"></script>
   <script src="popup.js"></script>
+  <script src="gate.js"></script>
 </body>
 </html>

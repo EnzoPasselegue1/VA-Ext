@@ -21,6 +21,15 @@
   let autostart = false; // the player on screen was opened by autoplay: start it without a click
   let sources = null; // players of the episode opened by autoplay (the page's own list is the old one)
   setupAutoplay();
+  // The player's download arrow tried to open something (player-main.js): open it in a background tab
+  window.addEventListener("message", (e) => {
+    const d = e.data && e.data.vaDl;
+    if (!d || !e.source || e.source === window || location.hash !== "#va-dl") return;
+    e.source.postMessage({ vaSkip: "dlcaught", host: new URL(d.url).host + new URL(d.url).pathname.slice(0, 30) }, "*");
+    // In the Android app there is no background tab: the page itself goes to the download page
+    if (typeof VAPage !== "undefined") setTimeout(() => (location.href = d.url), 1500);
+    else chrome.runtime.sendMessage({ va: "open-bg", url: d.url });
+  });
 
   await enterEpisode();
 
@@ -34,6 +43,8 @@
       autoplay: autoOn,
       hasNext: !!document.querySelector("a.next_page"),
       autostart,
+      // Opened from the app's "Télécharger" shortcut: the player clicks its own download arrow
+      download: location.hash === "#va-dl",
     }));
 
     anime = (await VA.get(slug)) || {

@@ -7,7 +7,7 @@
 // The number of releases not yet looked at is shown on the extension icon; it is cleared when
 // the Calendrier tab is opened (popup.js).
 
-importScripts("anilist.js", "cloud.js");
+importScripts("anilist.js", "cloud.js", "social.js");
 
 const LAST = "airing:last"; // chrome.storage.local, seconds: previous check
 const UNSEEN = "airing:unseen"; // chrome.storage.local, count shown on the icon
@@ -21,13 +21,22 @@ const WINDOW = 10 * 86400;
 chrome.runtime.onInstalled.addListener(setup);
 chrome.runtime.onStartup.addListener(setup);
 chrome.alarms.onAlarm.addListener((a) => {
-  if (a.name === "airing") check().finally(() => CLOUD.sync());
+  if (a.name === "airing") check().finally(() => CLOUD.sync()).finally(social);
   if (a.name === "cloud") CLOUD.sync();
 });
 // The calendar asks for a check when it opens, then redraws with the result.
-// The popup's Google Drive button: connect, sync now, disconnect (cloud.js)
+// The Drive sync (cloud.js): turn on again, sync now, stop (on signing out)
+// The sign-in (welcome screen, gate.js): the Google window outlives the popup
+// Download shortcut (content.js): the hidden episode tab found the player's download page. It asks for
+// a reCAPTCHA, which only the viewer can do: that page replaces the hidden tab, and is brought forward.
+chrome.runtime.onMessage.addListener((msg, sender) => {
+  if (msg?.va !== "open-bg" || !/^https?:\/\//.test(msg.url || "")) return;
+  chrome.tabs.create({ url: msg.url, active: true, windowId: sender.tab?.windowId }).then(() => {
+    if (sender.tab) chrome.tabs.remove(sender.tab.id).catch(() => {});
+  });
+});
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
-  const run = { check, connect: CLOUD.connect, sync: CLOUD.sync, disconnect: CLOUD.disconnect }[msg?.va];
+  const run = { check, connect: CLOUD.connect, sync: CLOUD.sync, disconnect: CLOUD.disconnect, "sb-login": signIn }[msg?.va];
   if (!run) return;
   run().then((r) => reply(r ?? true), (e) => reply({ error: String(e.message || e) }));
   return true; // async reply
@@ -44,10 +53,35 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && UNSEEN in changes) badge(changes[UNSEEN].newValue || 0);
 });
 
+// One sign-in for everything: the VA Tracker account (social.js), then the Drive sync with the
+// same Google account (on a computer: the Chrome profile's one). Drive refused (consent window
+// closed): the account works anyway, the sync can be turned on from the Profil screen.
+async function signIn() {
+  const { changed } = await SB.login();
+  // Another Google account = another Drive file: merge both without the old sync state (a key
+  // missing from the new file would otherwise count as deleted there)
+  if (changed) await chrome.storage.local.remove(CLOUD.BASE);
+  try {
+    await CLOUD.connect();
+  } catch (e) {
+    console.warn("VA Tracker: Drive not connected", e);
+  }
+  return true;
+}
+
 async function setup() {
   chrome.alarms.create("airing", { periodInMinutes: 15, delayInMinutes: 1 });
   badge((await chrome.storage.local.get(UNSEEN))[UNSEEN] || 0);
-  check().finally(() => CLOUD.sync());
+  check().finally(() => CLOUD.sync()).finally(social);
+}
+
+// Friends (social.js): new friend requests and recommendations, notified once each
+async function social() {
+  try {
+    for (const n of await SB.news()) notify(n.id, n.title, n.message);
+  } catch (e) {
+    console.warn("VA Tracker: friends check failed", e);
+  }
 }
 
 // One check at a time (alarm and calendar may ask together): no double notifications.
@@ -161,6 +195,15 @@ function formatNum(n) {
 
 chrome.notifications.onClicked.addListener(async (id) => {
   const [kind, mediaId] = id.split(":");
+  if (kind === "friend" || kind === "chat") {
+    chrome.notifications.clear(id);
+    // In the app, the page is the popup itself; on a computer, the popup opens on Amis (or on
+    // the conversation)
+    const target = kind === "chat" ? mediaId : true;
+    if (typeof openFriendsFrom === "function") return openFriendsFrom(target);
+    await chrome.storage.local.set({ "open:friends": target });
+    return chrome.action.openPopup?.().catch(() => {});
+  }
   const sub = (await SUBS.all())[mediaId];
   const st = (await VOIR.state())[mediaId];
   const url = kind === "vostfr" && st?.url ? st.url : sub && SUBS.url(sub);

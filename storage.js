@@ -194,6 +194,15 @@ const VA = {
     return !!(anime.watched || {})[num] || parseFloat(num) <= (anime.upTo || 0);
   },
 
+  // Last episode opened on the site but not marked yet, when it is the next one to watch. A page
+  // opened far ahead (to check something, or to answer "déjà vu jusqu'à…") isn't a pending episode.
+  pendingVisit(anime) {
+    const lv = anime.lastVisited;
+    if (!lv || VA.seen(anime, lv.num)) return null;
+    const last = Math.floor(parseFloat(VA.lastWatched(anime))) || 0;
+    return parseFloat(lv.num) <= last + 1 ? lv : null;
+  },
+
   // Episodes seen, the ones seen before included
   seenCount(anime) {
     const upTo = anime.upTo || 0;

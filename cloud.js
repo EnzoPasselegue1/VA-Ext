@@ -33,8 +33,12 @@ const CLOUD = {
 
   // ---- Google account ----
 
+  // On a computer: the Chrome profile's account. In the Android app (shim.js): the account
+  // chosen at sign-in (social.js, "sb:email"), else the phone's default one.
   async token(interactive) {
-    const r = await chrome.identity.getAuthToken({ interactive });
+    const opts = { interactive };
+    if (chrome.identity.getIdToken) opts.email = (await chrome.storage.local.get("sb:email"))["sb:email"] || null;
+    const r = await chrome.identity.getAuthToken(opts);
     return typeof r === "string" ? r : r.token;
   },
 
