@@ -591,30 +591,45 @@ async function moonDownloadPage(url) {
 }
 
 async function downloadHidden(url, btn) {
-  const say = (text, ms = 2500) => {
+  // The message replaces the label without changing the button's size: the row of buttons
+  // (Continuer, Télécharger | Ép. N) used to jump around
+  const old = btn && btn.innerHTML;
+  const say = (text, ms) => {
     if (!btn) return;
-    const old = btn.innerHTML;
+    if (!btn.dataset.w) {
+      btn.dataset.w = "1";
+      btn.style.width = btn.offsetWidth + "px";
+      btn.style.flexShrink = "0";
+      btn.style.whiteSpace = "nowrap";
+      btn.style.overflow = "hidden";
+    }
     btn.textContent = text;
-    setTimeout(() => (btn.innerHTML = old), ms);
+    if (ms)
+      setTimeout(() => {
+        btn.innerHTML = old;
+        btn.style.width = btn.style.flexShrink = btn.style.whiteSpace = btn.style.overflow = "";
+        delete btn.dataset.w;
+      }, ms);
   };
+  say("Préparation…");
   let page = null;
   try {
     page = await moonDownloadPage(url);
   } catch {}
-  if (!page) return say("Pas de lecteur Moon pour cet épisode", 3500);
+  if (!page) return say("Pas de Moon", 3000);
   try {
     await chrome.tabs.create({ url: page, active: true });
   } catch {
     window.open(page, "_blank");
   }
-  say("Page de téléchargement ouverte");
+  say("Ouvert", 1200);
 }
 
 // A single episode: an arrow link
 function downloadLink(url, cls = "") {
   const a = document.createElement("a");
   a.className = cls;
-  a.href = downloadUrl(url || "");
+  a.href = url ? downloadUrl(url) : "#"; // no link yet: found later (fiche of an anime)
   a.title = "Télécharger cet épisode (Moon, en arrière-plan)";
   a.append(lucide("download", 14));
   a.addEventListener("click", (e) => {
@@ -631,21 +646,28 @@ function downloadControl(eps, first) {
   const btn = el("button", "btn dl-btn");
   btn.type = "button";
   btn.append(lucide("download", 14), "Télécharger");
+  // Shown at once with the episode it will take, the list comes when the series' page is read
   const picker = el("span", "dl-pick");
+  const wait = el("button", "ep-select-btn");
+  wait.type = "button";
+  wait.disabled = true;
+  wait.append(el("span"), lucide("chevron-down", 14));
+  wait.firstChild.textContent = `Ép. ${first}`;
+  picker.append(wait);
   box.append(btn, picker);
-  let table = {};
+  let table = null;
   let chosen = first;
-  btn.addEventListener("click", () => {
-    const url = table[chosen];
+  const ready = Promise.resolve(eps).then((e) => (table = e || {}));
+  btn.addEventListener("click", async () => {
+    const url = (table || (await ready.catch(() => ({}))))[chosen];
     if (url) downloadHidden(url, btn);
   });
-  Promise.resolve(eps)
+  ready
     .then((e) => {
-      table = e || {};
-      const nums = Object.keys(table).map(Number).filter(Number.isInteger).sort((a, b) => a - b);
+      const nums = Object.keys(e).map(Number).filter(Number.isInteger).sort((a, b) => a - b);
       if (!nums.length) return box.remove();
-      if (!(chosen in table)) chosen = nums[nums.length - 1];
-      picker.append(episodeSelect(nums, chosen, (n) => (chosen = n)));
+      if (!(chosen in e)) chosen = nums[nums.length - 1];
+      picker.replaceChildren(episodeSelect(nums, chosen, (n) => (chosen = n)));
     })
     .catch(() => box.remove());
   return box;

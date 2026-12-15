@@ -79,7 +79,8 @@
     // episodes before it, marked as seen before at once ("upTo").
     let candidate = null;
     let range = false;
-    if (anime.lastVisited && anime.lastVisited.num !== current.num) {
+    // (only an earlier episode: going back to episode 74 after opening 387 isn't a question about 387)
+    if (anime.lastVisited && parseFloat(anime.lastVisited.num) < parseFloat(current.num)) {
       candidate = anime.lastVisited;
     } else if (!anime.lastVisited) {
       const prev = document.querySelector("a.prev_page");

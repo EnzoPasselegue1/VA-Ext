@@ -384,7 +384,43 @@ const VOIR = {
   // A series page: French summary (when it says more than "Saison 2 de …"), first and last
   // episodes, and every episode's link: eps { "<number>": url }
   async page(slug) {
-    const html = await VOIR.get(`${VOIR.ORIGIN}/anime/${slug}/`);
+    const now = Date.now();
+    const mem = VOIR._pages.get(slug);
+    if (mem && now - mem.at < 60e3) return mem.p; // the fiche asks three times in a row
+    const key = "vp:" + slug;
+    const load = async () => {
+      const page = VOIR.parsePage(slug, await VOIR.get(`${VOIR.ORIGIN}/anime/${slug}/`));
+      // episodes kept as the end of their links ("one-piece-075-vostfr"): One Piece has 1100+
+      const tails = {};
+      for (const [n, url] of Object.entries(page.eps)) tails[n] = url.slice(`${VOIR.ORIGIN}/anime/${slug}/`.length, -1);
+      chrome.storage.local.set({ [key]: { at: Date.now(), summary: page.summary, eps: tails } }).catch(() => {});
+      return page;
+    };
+    // Seen before: shown at once from what was kept, and refreshed in the background
+    let kept = null;
+    try {
+      kept = (await chrome.storage.local.get(key))[key];
+    } catch {}
+    let p;
+    if (kept && kept.eps) {
+      const base = `${VOIR.ORIGIN}/anime/${slug}/`;
+      const eps = {};
+      let first = null, last = null;
+      for (const [n, tail] of Object.entries(kept.eps)) {
+        eps[n] = base + tail + "/";
+        if (!first || +n < first.n) first = { n: +n, url: eps[n] };
+        if (!last || +n > last.n) last = { n: +n, url: eps[n] };
+      }
+      p = Promise.resolve({ summary: kept.summary || "", first, last, eps });
+      if (now - kept.at > 10 * 60e3) load().catch(() => {});
+    } else p = load();
+    VOIR._pages.set(slug, { at: now, p });
+    p.catch(() => VOIR._pages.delete(slug));
+    return p;
+  },
+  _pages: new Map(),
+
+  parsePage(slug, html) {
     const m = html.match(/summary__content[^>]*>([\s\S]*?)<\/div>/);
     const text = m ? VOIR.text(m[1]) : "";
     let first = null, last = null;

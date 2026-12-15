@@ -119,6 +119,13 @@ public class BrowserActivity extends Activity {
         if (hasFocus) MainActivity.immersive(this);
     }
 
+    // Phone turned sideways (video watched in landscape): no Cast button over the picture
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        caster.setFullscreen(fullscreen != null || config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE);
+    }
+
     private void blocked() {
         long now = System.currentTimeMillis();
         if (now - lastBlockedToast < 4000) return;
@@ -143,6 +150,7 @@ public class BrowserActivity extends Activity {
         root.setPadding(0, 0, 0, 0);
         root.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         web.setVisibility(View.GONE);
+        caster.setFullscreen(true);
         WindowInsetsController c = getWindow().getInsetsController();
         if (c != null) {
             c.hide(WindowInsets.Type.systemBars());
@@ -156,6 +164,7 @@ public class BrowserActivity extends Activity {
         root.removeView(fullscreen);
         fullscreen = null;
         web.setVisibility(View.VISIBLE);
+        caster.setFullscreen(getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE);
         MainActivity.immersive(this);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         root.requestApplyInsets();

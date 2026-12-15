@@ -312,13 +312,16 @@ function detail(anime) {
     none.textContent = "Aucun épisode marqué comme vu.";
     list.append(none);
   }
+  const missing = [];
   shown.reverse().forEach((num) => {
     const item = el("div", "ep");
     const ok = el("span", "ok");
     ok.append(lucide("circle-check-big", 16));
     const a = el("a");
+    // Links of episodes aren't synced: the ones missing are found on the series' page below
     a.href = anime.watched[num].url || anime.url;
     a.target = "_blank";
+    if (!anime.watched[num].url) missing.push({ num, a });
     a.textContent = "Épisode " + num;
     const date = el("span", "date");
     date.append(lucide("calendar", 12), new Date(anime.watched[num].at).toLocaleDateString("fr-FR"));
@@ -332,11 +335,25 @@ function detail(anime) {
     });
     const skips = el("span", "skips");
     // Shortcut: opens the episode and clicks the player's download arrow (see player.js)
-    const dl = downloadLink(anime.watched[num].url || anime.url, "dl");
+    const dl = downloadLink(anime.watched[num].url || "", "dl");
+    if (!anime.watched[num].url) missing[missing.length - 1].dl = dl;
     item.append(ok, a, skips, date, dl, x);
     list.append(item);
     skipBadges(skips, anime.slug, num);
   });
+
+  if (missing.length) {
+    VOIR.page(anime.slug)
+      .then((p) => {
+        for (const { num, a, dl } of missing) {
+          const url = p.eps[Math.floor(parseFloat(num))];
+          if (!url) continue;
+          a.href = url;
+          if (dl) (dl.dataset.url = url), (dl.href = downloadUrl(url));
+        }
+      })
+      .catch(() => {});
+  }
 
   list.append(seenBefore(anime));
 
@@ -394,6 +411,9 @@ function seenBefore(anime) {
   };
 
   if (!upTo) {
+    // Nothing before the first episode: no question to ask when the series was started at episode 1
+    const known = [...Object.keys(anime.watched || {}), anime.lastVisited?.num].map(parseFloat).filter((n) => !isNaN(n));
+    if (known.length && Math.min(...known) <= 1) return document.createComment("");
     row = el("button", "mark-last before-add");
     row.title = "Pour une série commencée en cours de route : marquer d'un coup tous les épisodes d'avant";
     row.append(lucide("circle-plus", 16), "J'ai déjà vu des épisodes avant");
@@ -1306,13 +1326,22 @@ function episodeSelect(nums, value, onChange, placeholder = "Choisir") {
   const list = el("div", "ep-select-list");
   list.setAttribute("role", "listbox");
   list.hidden = true;
-  for (const n of nums) {
-    const o = el("div", "ep-select-opt");
-    o.setAttribute("role", "option");
-    o.dataset.n = n;
-    o.textContent = `Ép. ${n}`;
-    list.append(o);
-  }
+  // The options are drawn when the list is first opened: 1100 of them (One Piece) made every
+  // fiche slow to open, and the bubble slow to answer
+  const opts = new Map();
+  const build = () => {
+    if (opts.size || !nums.length) return;
+    const frag = document.createDocumentFragment();
+    for (const n of nums) {
+      const o = el("div", "ep-select-opt");
+      o.setAttribute("role", "option");
+      o.dataset.n = n;
+      o.textContent = `Ép. ${n}`;
+      opts.set(n, o);
+      frag.append(o);
+    }
+    list.append(frag);
+  };
   box.append(btn, list);
 
   let active = null; // highlighted while the list is open
@@ -1320,7 +1349,7 @@ function episodeSelect(nums, value, onChange, placeholder = "Choisir") {
     label.textContent = value == null ? placeholder : `Ép. ${value}`;
     btn.classList.toggle("empty", value == null);
   };
-  const opt = (n) => list.querySelector(`[data-n="${n}"]`);
+  const opt = (n) => opts.get(n);
   const highlight = (n, center = false) => {
     opt(active)?.classList.remove("active");
     active = n;
@@ -1334,6 +1363,7 @@ function episodeSelect(nums, value, onChange, placeholder = "Choisir") {
   const open = () => {
     const r = btn.getBoundingClientRect();
     box.classList.toggle("up", innerHeight - r.bottom < 250 && r.top > innerHeight - r.bottom);
+    build();
     list.hidden = false;
     box.classList.add("open");
     opt(value)?.classList.add("chosen");
