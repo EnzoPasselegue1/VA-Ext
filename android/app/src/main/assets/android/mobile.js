@@ -15,6 +15,9 @@ function vaMobile() {
   document.documentElement.classList.add("mobile");
 
   Object.assign(LUCIDE, {
+    "folder-play":
+      '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /> <polygon points="10 10 16 13 10 16 10 10" />',
+    "circle-check": '<circle cx="12" cy="12" r="10" /> <path d="m9 12 2 2 4-4" />',
     settings:
       '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /> <circle cx="12" cy="12" r="3" />',
     "layout-grid":
@@ -22,7 +25,8 @@ function vaMobile() {
     list: '<path d="M3 12h.01" /> <path d="M3 18h.01" /> <path d="M3 6h.01" /> <path d="M8 12h13" /> <path d="M8 18h13" /> <path d="M8 6h13" />',
   });
 
-  const sections = { home: homeEl, detail: detailEl, stats: statsEl, ach: achEl, explore: exploreEl, media: mediaEl, quiz: quizEl, friends: friendsEl, chat: chatEl, profile: profileEl };
+  const files = vaFiles();
+  const sections = { files: files.el, home: homeEl, detail: detailEl, stats: statsEl, ach: achEl, explore: exploreEl, media: mediaEl, quiz: quizEl, friends: friendsEl, chat: chatEl, profile: profileEl };
   const LISTS = ["progress", "towatch", "finished"];
   let view = localStorage.getItem("va:view") || "list"; // "list" | "grid"
 
@@ -74,6 +78,7 @@ function vaMobile() {
     ["explore", "compass", "Explorer"],
     ["calendar", "calendar", "Calendrier"],
     ["friends", "send", "Conversations"],
+    ["files", "folder-play", "Fichiers"],
     ["stats", "chart-column", "Récap"],
   ];
   const navBtn = {};
@@ -94,6 +99,12 @@ function vaMobile() {
       if (!friendsEl.hidden) return window.scrollTo({ top: 0, behavior: "smooth" });
       return showFriends();
     }
+    if (id === "files") {
+      if (!files.el.hidden) return window.scrollTo({ top: 0, behavior: "smooth" });
+      screen(files.el);
+      files.show();
+      return window.scrollTo(0, 0);
+    }
     if (id === "stats") return showStats();
     if (id === "explore") {
       if (!exploreEl.hidden) return window.scrollTo({ top: 0, behavior: "smooth" });
@@ -112,6 +123,7 @@ function vaMobile() {
   }
 
   function current() {
+    if (!files.el.hidden) return "files";
     if (!friendsEl.hidden || !chatEl.hidden || (!mediaEl.hidden && ["friends", "chat"].includes(mediaFrom))) return "friends";
     if (!achEl.hidden || !profileEl.hidden) return null;
     if (!statsEl.hidden) return "stats";
@@ -245,7 +257,7 @@ function vaMobile() {
       closeSheet();
       return true;
     }
-    if (!exploreEl.hidden) {
+    if (!exploreEl.hidden || !files.el.hidden) {
       go("progress");
       return true;
     }

@@ -45,6 +45,11 @@ final class Bridge implements WebViewCompat.WebMessageListener {
         default void idToken(String clientId, String nonce, Auth.Callback cb) {
             cb.error("Connexion possible seulement depuis l'appli ouverte");
         }
+
+        /** Video permission for the VA Tracker folder; true when granted. */
+        default void videoAccess(java.util.function.Consumer<Boolean> cb) {
+            cb.accept(false);
+        }
     }
 
     static final String VOIRANIME = "^https://([\\w-]+\\.)?voiranime\\.cx/.*";
@@ -146,6 +151,28 @@ final class Bridge implements WebViewCompat.WebMessageListener {
             case "http" -> http(args.getString("url"), r);
             case "save" -> {
                 save(args.getString("name"), args.getString("text"));
+                r.ok("true");
+            }
+            case "localList" -> host.videoAccess(ok -> {
+                if (!ok) {
+                    r.ok("{\"denied\":true}");
+                    return;
+                }
+                net.execute(() -> {
+                    try {
+                        LocalFiles.ensureFolder();
+                        r.ok("{\"files\":" + LocalFiles.list(ctx) + "}");
+                    } catch (Exception e) {
+                        r.error("localList: " + e.getMessage());
+                    }
+                });
+            });
+            case "localPlay" -> {
+                android.content.Intent i = new android.content.Intent(ctx, LocalPlayerActivity.class)
+                        .putExtra("uri", args.getString("uri")).putExtra("id", args.getLong("id"))
+                        .putExtra("title", args.optString("title")).putExtra("pos", args.optInt("pos"))
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(i);
                 r.ok("true");
             }
             case "bgDone" -> {

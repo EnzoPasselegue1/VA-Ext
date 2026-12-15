@@ -26,6 +26,7 @@ public class MainActivity extends Activity implements Bridge.Host {
     static MainActivity visible;
 
     private static final int FILE = 4202;
+    private static final int VIDEO = 4203;
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
     private String pendingNotif;
@@ -162,6 +163,30 @@ public class MainActivity extends Activity implements Bridge.Host {
     @Override
     public void idToken(String clientId, String nonce, Auth.Callback cb) {
         Auth.idToken(this, clientId, nonce, cb);
+    }
+
+    private java.util.function.Consumer<Boolean> videoCb;
+
+    @Override
+    public void videoAccess(java.util.function.Consumer<Boolean> cb) {
+        runOnUiThread(() -> {
+            String perm = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO : Manifest.permission.READ_EXTERNAL_STORAGE;
+            if (checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED) {
+                cb.accept(true);
+                return;
+            }
+            videoCb = cb;
+            requestPermissions(new String[]{perm}, VIDEO);
+        });
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(request, perms, results);
+        if (request == VIDEO && videoCb != null) {
+            videoCb.accept(results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED);
+            videoCb = null;
+        }
     }
 
     @Override
