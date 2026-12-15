@@ -40,7 +40,7 @@ final class DownloadSheet {
             + "const st = document.createElement('style');\n"
             + "st.textContent = '.va-hide{display:none!important} html,body{background:#120a08!important;margin:0!important;min-height:0!important}';\n"
             + "document.documentElement.appendChild(st);\n"
-            + "let shown = false, clicked = false;\n"
+            + "let shown = false, clicked = false, missing = false;\n"
             + "const send = (m) => { try { VADl.postMessage(m); } catch (e) {} };\n"
             + "setInterval(() => {\n"
             + "  if (!shown) {\n"
@@ -56,6 +56,7 @@ final class DownloadSheet {
             + "      shown = true; send('captcha');\n"
             + "    }\n"
             + "  }\n"
+            + "  if (!shown && !missing && /^\\s*404\\b/.test(document.body.innerText) && /introuvable|not found/i.test(document.body.innerText)) { missing = true; send('missing'); }\n"
             + "  if (!clicked) {\n"
             + "    const b = [...document.querySelectorAll('a, button')].find((e) =>\n"
             + "      /t[ée]l[ée]charger|download/i.test(e.textContent) && !e.disabled && !e.closest('.va-hide') && e.offsetParent !== null);\n"
@@ -70,6 +71,7 @@ final class DownloadSheet {
     static void show(Activity act, String url) {
         float d = act.getResources().getDisplayMetrics().density;
         Dialog dialog = new Dialog(act);
+        final int[] tries = { 0 }; // reloads after a 404
         final boolean[] armed = { false }; // the page's download button was clicked: its file may come
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
@@ -107,6 +109,14 @@ final class DownloadSheet {
             String m = message.getData();
             act.runOnUiThread(() -> {
                 if ("captcha".equals(m)) status.setText("Coche « Je ne suis pas un robot » pour télécharger");
+                else if ("missing".equals(m)) {
+                    // Moon answers 404 at random (about one load in three), also for a file that exists: reload
+                    if (tries[0] < 10) {
+                        tries[0]++;
+                        status.setText("Moon répond 404, nouvel essai " + tries[0] + "/10…");
+                        web.postDelayed(() -> web.loadUrl(url), 1500);
+                    } else status.setText("Moon répond toujours 404 pour cet épisode. Réessaie dans un moment.");
+                }
                 else if ("click".equals(m)) {
                     armed[0] = true;
                     status.setText("Téléchargement en cours…");
