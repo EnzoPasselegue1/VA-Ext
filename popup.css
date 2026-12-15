@@ -226,9 +226,9 @@ h2 {
 }
 .ep:hover { background: var(--glass-hover); border-color: rgba(251, 146, 60, 0.4); }
 .ep .ok { color: var(--accent); }
-.ep a { flex: 1; color: inherit; text-decoration: none; font-weight: 600; white-space: nowrap; }
+.ep a { flex: 0 1 auto; color: inherit; text-decoration: none; font-weight: 600; white-space: nowrap; }
 .ep a:hover { color: var(--accent-text); }
-.ep .date { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
+.ep .date { display: flex; align-items: center; gap: 4px; margin-left: auto; color: var(--muted); font-size: 11px; } /* date, download arrow and × stay together on the right */
 .ep .skips { display: flex; gap: 4px; }
 .skip-badge {
   display: inline-flex; align-items: center; gap: 3px;
@@ -247,7 +247,7 @@ h2 {
 }
 .ep .remove:hover { background: rgba(248, 113, 113, 0.18); color: var(--danger); }
 .ep .dl {
-  display: grid; place-items: center; flex-shrink: 0;
+  display: grid; place-items: center; flex: none;
   width: 24px; height: 24px; border-radius: 50%; color: var(--muted);
 }
 .ep .dl:hover { background: var(--accent-soft); color: var(--accent-text); }
