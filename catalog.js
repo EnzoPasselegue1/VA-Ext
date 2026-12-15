@@ -102,9 +102,9 @@ async function renderToWatch(root, q) {
   if (!shown.length) root.append(noMatch("Pas dans « À voir »."));
   shown.forEach((w, i) => root.append(watchRow(w, i)));
   // Where to watch them: one voiranime search at a time, for the ones not looked up yet
-  for (const w of shown.filter((w) => !("s" in w))) {
+  for (const w of shown.filter((w) => !WATCH.looked(w))) {
     try {
-      w.s = await WATCH.locate(w);
+      Object.assign(w, { s: await WATCH.locate(w), v: VOIR.SEARCH });
     } catch {
       continue;
     }
@@ -132,7 +132,7 @@ function watchRow(w, i, still = false) {
   title.textContent = w.t;
   const meta = el("div", "meta");
   const where = el("span", "wl-where");
-  if (!("s" in w)) where.textContent = "Recherche sur voiranime…";
+  if (!WATCH.looked(w)) where.textContent = "Recherche sur voiranime…";
   else if (w.s) where.append(lucide("play", 10), "VOSTFR dispo"), where.classList.add("ok");
   else where.textContent = "Pas encore sur voiranime";
   const facts = el("span");
@@ -515,16 +515,16 @@ function mediaSheet(m, ids, index, subs, current) {
 // (kept 3 days in chrome.storage.local "vs:<id>")
 async function sheetSlug(m) {
   const w = (await chrome.storage.sync.get(WATCH.key(m.id)))[WATCH.key(m.id)];
-  if (w && "s" in w) return w.s;
+  if (w && WATCH.looked(w)) return w.s;
   const key = "vs:" + m.id;
   const c = (await chrome.storage.local.get(key))[key];
-  if (c && Date.now() - c.at < 3 * 86400e3) return c.s;
+  if (c && Date.now() - c.at < 3 * 86400e3 && (c.s || c.v >= VOIR.SEARCH)) return c.s;
   let s = "";
   try {
     s = (await VOIR.findSlug({ t: AL.title(m), r: m.title.romaji })) || "";
   } catch {
     return "";
   }
-  await chrome.storage.local.set({ [key]: { s, at: Date.now() } });
+  await chrome.storage.local.set({ [key]: { s, at: Date.now(), v: VOIR.SEARCH } });
   return s;
 }
