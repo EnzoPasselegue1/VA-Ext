@@ -9,7 +9,7 @@
 //
 // Three-way merge against the state of the last sync ("cloud:base"): a key changed on one side
 // only takes that side; changed on both, it is merged by kind (newest anime record with the
-// union of watched episodes, union of subscriptions, highest counters...).
+// union of watched episodes and furthest "seen before", union of subscriptions, highest counters...).
 //
 // chrome.storage.local "cloud:state" = { on, at (last success, ms), error }
 
@@ -181,7 +181,11 @@ const CLOUD = {
           const [n, t] = item.split(":");
           if (!eps.has(n) || parseInt(t, 36) > parseInt(eps.get(n), 36)) eps.set(n, t);
         }
-      return { ...newer, w: [...eps].map(([n, t]) => n + ":" + t).join(",") };
+      const out = { ...newer, w: [...eps].map(([n, t]) => n + ":" + t).join(",") };
+      // Episodes seen before: the furthest
+      const upTo = Math.max(l.b || 0, r.b || 0);
+      if (upTo) out.b = upTo;
+      return out;
     }
     if (k === "contrib") {
       const out = { ...l };

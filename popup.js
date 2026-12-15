@@ -141,7 +141,7 @@ function row(anime) {
 }
 
 function meta(anime) {
-  const eps = VA.sortedEpisodes(anime);
+  const seen = VA.seenCount(anime);
   const last = VA.lastWatched(anime);
   const m = el("div", "meta");
   const lang = el("span", "pill");
@@ -151,7 +151,7 @@ function meta(anime) {
     txt.append("Dernier vu ");
     const b = el("b");
     b.textContent = "ép. " + last;
-    txt.append(b, ` · ${eps.length} vu${eps.length > 1 ? "s" : ""}`);
+    txt.append(b, ` · ${seen} vu${seen > 1 ? "s" : ""}`);
   } else {
     txt.textContent = "Aucun épisode marqué";
   }
@@ -204,15 +204,21 @@ function detail(anime) {
 
   // Continue / delete
   const actions = el("div", "actions");
-  // Episode links aren't synced: on another computer, fall back to the last visited page
+  // Episode links aren't synced: on another computer, fall back to the last visited page, or
+  // (episodes marked as seen before) to the next episode's link on the series' page
   const lv = anime.lastVisited;
-  const nextUrl = (last && anime.watched[last].nextUrl) || (lv && ((lv.num === last && lv.nextUrl) || lv.url));
-  if (nextUrl && !anime.finished) {
+  const nextUrl = VA.nextUrl(anime);
+  if ((nextUrl || anime.upTo) && !anime.finished) {
     const cont = el("a", "btn primary");
-    cont.href = nextUrl;
+    cont.href = nextUrl || anime.url;
     cont.target = "_blank";
     cont.append(lucide("play", 14), last ? "Continuer" : "Reprendre");
     actions.append(cont);
+    if (!nextUrl) {
+      VOIR.episodeUrl(anime.slug, Math.floor(parseFloat(last)) + 1)
+        .then((url) => url && (cont.href = url))
+        .catch(() => {});
+    }
   }
   const del = el("button", "btn danger");
   del.title = "Supprimer cet anime et son historique";
@@ -268,12 +274,12 @@ function detail(anime) {
   const h2txt = el("span");
   h2txt.textContent = "Épisodes vus";
   const count = el("span", "pill");
-  count.textContent = eps.length;
+  count.textContent = VA.seenCount(anime);
   h2.append(h2txt, count);
 
   const list = el("div", "eps");
   // Last opened episode not marked yet (e.g. latest episode out, no "next" page to trigger the question)
-  if (lv && !anime.watched[lv.num]) {
+  if (lv && !VA.seen(anime, lv.num)) {
     const mark = el("button", "mark-last");
     mark.title = "Dernier épisode ouvert sur le site";
     mark.append(lucide("circle-plus", 16), `Marquer l'ép. ${lv.num} comme vu`);
@@ -284,12 +290,14 @@ function detail(anime) {
     });
     list.append(mark);
   }
-  if (!eps.length) {
+  // One by one, after the episodes seen before (shown as one line at the end)
+  const shown = eps.filter((n) => !(parseFloat(n) <= (anime.upTo || 0)));
+  if (!shown.length && !anime.upTo) {
     const none = el("div", "no-eps");
     none.textContent = "Aucun épisode marqué comme vu.";
     list.append(none);
   }
-  eps.reverse().forEach((num) => {
+  shown.reverse().forEach((num) => {
     const item = el("div", "ep");
     const ok = el("span", "ok");
     ok.append(lucide("circle-check-big", 16));
@@ -313,8 +321,87 @@ function detail(anime) {
     skipBadges(skips, anime.slug, num);
   });
 
+  list.append(seenBefore(anime));
+
   root.append(hero, actions, tagsH, tagsBox, h2, list);
   return root;
+}
+
+// Episodes seen before (a long series started late, e.g. One Piece at episode 1102): one line
+// "Épisodes 1 à 1101 · déjà vus", or a button to say so. Both open a field for the last one.
+function seenBefore(anime) {
+  const upTo = anime.upTo || 0;
+  let row;
+  const edit = async () => {
+    const form = el("form", "before-form");
+    const label = el("span");
+    label.textContent = "Déjà vus : épisodes 1 à";
+    const ok = el("button", "btn primary");
+    ok.type = "submit";
+    ok.append(lucide("check", 14), "OK");
+    const cancel = el("button", "remove");
+    cancel.type = "button";
+    cancel.title = "Annuler";
+    cancel.append(lucide("x", 14));
+    cancel.addEventListener("click", () => form.replaceWith(seenBefore(anime)));
+    const wait = dots();
+    form.append(label, wait, ok, cancel);
+    row.replaceWith(form);
+
+    // The series' episodes on voiranime, else 1 to the furthest one known
+    let nums = [];
+    try {
+      nums = Object.keys((await VOIR.page(anime.slug)).eps).map(Number).filter(Number.isInteger).sort((a, b) => a - b);
+    } catch {}
+    const lv = Math.floor(parseFloat(anime.lastVisited?.num)) || 0;
+    if (!nums.length) {
+      const known = Math.max(upTo, lv, Math.floor(parseFloat(VA.lastWatched(anime))) || 0, 1);
+      nums = Array.from({ length: known }, (_, i) => i + 1);
+    }
+    // Suggested: the current value, else the episodes before the last one opened
+    let chosen = upTo || (nums.includes(lv - 1) ? lv - 1 : null);
+    ok.disabled = !chosen;
+    const pick = episodeSelect(nums, chosen, (n) => {
+      chosen = n;
+      ok.disabled = false;
+    });
+    wait.replaceWith(pick);
+    pick.querySelector("button").focus();
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!chosen) return;
+      anime.upTo = chosen;
+      await VA.save(anime);
+      showDetail(anime.slug);
+    });
+  };
+
+  if (!upTo) {
+    row = el("button", "mark-last before-add");
+    row.title = "Pour une série commencée en cours de route : marquer d'un coup tous les épisodes d'avant";
+    row.append(lucide("circle-plus", 16), "J'ai déjà vu des épisodes avant");
+    row.addEventListener("click", edit);
+    return row;
+  }
+  row = el("div", "ep before");
+  const ok = el("span", "ok");
+  ok.append(lucide("circle-check-big", 16));
+  const text = el("button", "before-text");
+  text.title = "Modifier";
+  text.textContent = upTo > 1 ? `Épisodes 1 à ${upTo}` : "Épisode 1";
+  text.addEventListener("click", edit);
+  const note = el("span", "date");
+  note.textContent = "déjà vus";
+  const x = el("button", "remove");
+  x.title = "Retirer les épisodes déjà vus";
+  x.append(lucide("x", 14));
+  x.addEventListener("click", async () => {
+    anime.upTo = 0;
+    await VA.save(anime);
+    showDetail(anime.slug);
+  });
+  row.append(ok, text, note, x);
+  return row;
 }
 
 // Opening/ending of an episode (saved by skip.js on the episode page): one small badge per
@@ -1236,6 +1323,102 @@ function empty(icon, text) {
   const p = el("div");
   p.textContent = text;
   box.append(bubble, p);
+  return box;
+}
+
+// Episode picker in the app's style (a <select> opens a list drawn by the system, white on
+// Windows and Linux): a button, and a scrolling list under it (or above, near the bottom).
+// Keyboard: arrows, Enter, Escape, and typing a number jumps to that episode.
+// nums: episode numbers in order; value: the chosen one or null; onChange(n)
+function episodeSelect(nums, value, onChange, placeholder = "Choisir") {
+  const box = el("div", "ep-select");
+  const btn = el("button", "ep-select-btn");
+  btn.type = "button";
+  btn.setAttribute("aria-haspopup", "listbox");
+  const label = el("span");
+  btn.append(label, lucide("chevron-down", 14));
+  const list = el("div", "ep-select-list");
+  list.setAttribute("role", "listbox");
+  list.hidden = true;
+  for (const n of nums) {
+    const o = el("div", "ep-select-opt");
+    o.setAttribute("role", "option");
+    o.dataset.n = n;
+    o.textContent = `Ép. ${n}`;
+    list.append(o);
+  }
+  box.append(btn, list);
+
+  let active = null; // highlighted while the list is open
+  const show = () => {
+    label.textContent = value == null ? placeholder : `Ép. ${value}`;
+    btn.classList.toggle("empty", value == null);
+  };
+  const opt = (n) => list.querySelector(`[data-n="${n}"]`);
+  const highlight = (n, center = false) => {
+    opt(active)?.classList.remove("active");
+    active = n;
+    const o = opt(n);
+    if (!o) return;
+    o.classList.add("active");
+    if (center) list.scrollTop = o.offsetTop - list.clientHeight / 2 + o.offsetHeight / 2;
+    else o.scrollIntoView({ block: "nearest" });
+  };
+  const outside = (e) => !box.contains(e.target) && close();
+  const open = () => {
+    const r = btn.getBoundingClientRect();
+    box.classList.toggle("up", innerHeight - r.bottom < 250 && r.top > innerHeight - r.bottom);
+    list.hidden = false;
+    box.classList.add("open");
+    opt(value)?.classList.add("chosen");
+    highlight(value ?? nums[nums.length - 1], true);
+    document.addEventListener("pointerdown", outside, true);
+  };
+  const close = () => {
+    list.hidden = true;
+    box.classList.remove("open");
+    document.removeEventListener("pointerdown", outside, true);
+  };
+  const pick = (n) => {
+    opt(value)?.classList.remove("chosen");
+    value = n;
+    show();
+    close();
+    btn.focus();
+    onChange(n);
+  };
+
+  btn.addEventListener("click", () => (list.hidden ? open() : close()));
+  list.addEventListener("click", (e) => {
+    const o = e.target.closest(".ep-select-opt");
+    if (o) pick(Number(o.dataset.n));
+  });
+  let typed = "";
+  let typedAt = 0;
+  box.addEventListener("keydown", (e) => {
+    const i = nums.indexOf(active);
+    if (e.key === "Escape" && !list.hidden) {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (list.hidden) return open();
+      const j = Math.min(nums.length - 1, Math.max(0, i + (e.key === "ArrowDown" ? 1 : -1)));
+      highlight(nums[j]);
+    } else if (e.key === "Enter" && !list.hidden) {
+      e.preventDefault();
+      if (active != null) pick(active);
+    } else if (/^[0-9]$/.test(e.key)) {
+      // "1101" typed: jump to episode 1101 (or the first one starting with these digits)
+      typed = (Date.now() - typedAt < 900 ? typed : "") + e.key;
+      typedAt = Date.now();
+      if (list.hidden) open();
+      const n = nums.find((x) => String(x) === typed) ?? nums.find((x) => String(x).startsWith(typed));
+      if (n != null) highlight(n, true);
+    }
+  });
+  show();
   return box;
 }
 

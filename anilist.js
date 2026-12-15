@@ -362,20 +362,28 @@ const VOIR = {
     return [...new Set(bases.filter(Boolean))].slice(0, 2);
   },
 
-  // A series page: French summary (when it says more than "Saison 2 de …"), first and last episodes
+  // A series page: French summary (when it says more than "Saison 2 de …"), first and last
+  // episodes, and every episode's link: eps { "<number>": url }
   async page(slug) {
     const html = await VOIR.get(`${VOIR.ORIGIN}/anime/${slug}/`);
     const m = html.match(/summary__content[^>]*>([\s\S]*?)<\/div>/);
     const text = m ? VOIR.text(m[1]) : "";
     let first = null, last = null;
+    const eps = {};
     const re = new RegExp(`href="(https://voiranime\\.cx/anime/${slug}/([^"/]+)/)"`, "g");
     for (const [, url, ep] of html.matchAll(re)) {
       const n = VOIR.episodeNumber(slug, ep);
       if (isNaN(n)) continue;
+      eps[n] = url;
       if (!first || n < first.n) first = { n, url };
       if (!last || n > last.n) last = { n, url };
     }
-    return { summary: text.length > 80 ? text : "", first, last };
+    return { summary: text.length > 80 ? text : "", first, last, eps };
+  },
+
+  // Link of one episode of a series (null when the site doesn't list it)
+  async episodeUrl(slug, n) {
+    return (await VOIR.page(slug)).eps[n] || null;
   },
 
   text(html) {
