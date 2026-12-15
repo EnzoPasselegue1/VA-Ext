@@ -11,7 +11,9 @@ importScripts("anilist.js", "cloud.js");
 
 const LAST = "airing:last"; // chrome.storage.local, seconds: previous check
 const UNSEEN = "airing:unseen"; // chrome.storage.local, count shown on the icon
-const NOSLUG = "vostfr:noslug"; // { "<anilist id>": seconds } series not found on voiranime (retried daily)
+// { "<anilist id>": seconds } series not found on voiranime (retried daily). "2": searched again
+// since the search sorts by popularity.
+const NOSLUG = "vostfr:noslug2";
 // How long after the Japanese airing we keep looking on voiranime: some series come out there
 // several days later (5 days seen for a Sunday show put online on Friday).
 const WINDOW = 10 * 86400;

@@ -94,17 +94,59 @@ const AL = {
   LIGHT: `id format status episodes seasonYear averageScore genres countryOfOrigin
     title { romaji english } coverImage { large color }`,
 
-  // One page of the catalogue. sort: TRENDING_DESC, POPULARITY_DESC, SCORE_DESC, SEARCH_MATCH…
+  // One page of the catalogue. sort: TRENDING_DESC, POPULARITY_DESC, SCORE_DESC…
   // Japanese anime only, except for a search (voiranime also has Chinese ones).
-  async browse({ sort = "TRENDING_DESC", season, year, genre, search, page = 1 } = {}) {
-    const country = search ? undefined : "JP";
+  async browse({ sort = "TRENDING_DESC", season, year, genre, search, page = 1, perPage = 24 } = {}) {
+    if (search) return AL.lookup(search, page);
+    return AL.catalog({ sort, season, year, genre, page, perPage, country: "JP" });
+  },
+
+  async catalog({ sort, season, year, genre, search, page = 1, perPage = 24, country }) {
     const d = await AL.gql(
-      `query($page:Int,$sort:[MediaSort],$season:MediaSeason,$year:Int,$genre:String,$search:String,$country:CountryCode){
-        Page(page:$page,perPage:24){pageInfo{hasNextPage}
-          media(type:ANIME,isAdult:false,sort:$sort,season:$season,seasonYear:$year,genre:$genre,search:$search,countryOfOrigin:$country,format_not_in:[MUSIC,MANGA,NOVEL,ONE_SHOT]){ ${AL.LIGHT} }}}`,
-      { page, sort: [search ? "SEARCH_MATCH" : sort], season, year, genre, search, country }
+      `query($page:Int,$perPage:Int,$sort:[MediaSort],$season:MediaSeason,$year:Int,$genre:String,$search:String,$country:CountryCode){
+        Page(page:$page,perPage:$perPage){pageInfo{hasNextPage}
+          media(type:ANIME,isAdult:false,sort:$sort,season:$season,seasonYear:$year,genre:$genre,search:$search,countryOfOrigin:$country,format_not_in:[MUSIC,MANGA,NOVEL,ONE_SHOT]){ ${AL.LIGHT} synonyms }}}`,
+      { page, perPage, sort: [sort], season, year, genre, search, country }
     );
     return { items: d.Page.media, more: d.Page.pageInfo.hasNextPage };
+  },
+
+  // A title search, most popular first (AniList's own "relevance" puts obscure titles before
+  // Code Geass for "code"), the titles starting with the words typed on top.
+  // AniList only matches whole words, so "code g" or "kime" find nothing. Then the unfinished
+  // last word is dropped ("code g" → "code"), or else voiranime, which matches inside words,
+  // gives the full title ("kime" → "Kimetsu no Yaiba 3" → "Kimetsu no Yaiba"); of these, only
+  // the titles starting with the words typed are kept.
+  async lookup(text, page = 1) {
+    const r = await AL.catalog({ search: text, sort: "POPULARITY_DESC", page });
+    if (r.items.length || page > 1) {
+      const top = r.items.filter((m) => AL.starts(m, text));
+      return { items: [...top, ...r.items.filter((m) => !top.includes(m))], more: r.more };
+    }
+    const startingWith = async (base) =>
+      (await AL.catalog({ search: base, sort: "POPULARITY_DESC", perPage: 50 })).items.filter((m) => AL.starts(m, text));
+    const words = text.trim().split(/\s+/);
+    let items = words.length > 1 ? await startingWith(words.slice(0, -1).join(" ")) : [];
+    if (!items.length) {
+      for (const base of await VOIR.baseTitles(text).catch(() => [])) {
+        if ((items = await startingWith(base)).length) break;
+      }
+    }
+    return { items, more: false };
+  },
+
+  // Whether one of the series' titles starts with these words: each word typed begins a word of
+  // the title, in the same order ("code g" → "Code Geass", "attack ti" → "Attack on Titan").
+  starts(m, text) {
+    const typed = AL.words(text).split(" ").filter(Boolean);
+    if (!typed.length) return true;
+    return [m.title.romaji, m.title.english, ...(m.synonyms || [])].some((t) => {
+      if (!t) return false;
+      const words = AL.words(t).split(" ");
+      let j = 0;
+      for (const w of words) if (j < typed.length && w.startsWith(typed[j])) j++;
+      return j === typed.length;
+    });
   },
 
   // Everything shown on a series sheet
@@ -196,9 +238,7 @@ const SUBS = {
 
   // Where to watch it: the voiranime page when known, otherwise a search on the site.
   url(sub) {
-    return sub.s
-      ? `https://voiranime.cx/anime/${sub.s}/`
-      : `https://voiranime.cx/?s=${encodeURIComponent(sub.t)}&post_type=wp-manga`;
+    return sub.s ? `https://voiranime.cx/anime/${sub.s}/` : VOIR.searchUrl(sub.t);
   },
 };
 
@@ -230,12 +270,16 @@ const WATCH = {
 
   remove: (id) => chrome.storage.sync.remove(WATCH.key(id)),
 
+  // Whether the series was looked up on voiranime already. Not found with an older way of
+  // searching (v below VOIR.SEARCH): looked up again.
+  looked: (w) => "s" in w && (!!w.s || w.v >= VOIR.SEARCH),
+
   // Look the series up on voiranime (once), and remember its slug
   async locate(w) {
-    if ("s" in w) return w.s;
+    if (WATCH.looked(w)) return w.s;
     const s = (await VOIR.findSlug(w)) || "";
     const cur = (await chrome.storage.sync.get(WATCH.key(w.id)))[WATCH.key(w.id)];
-    if (cur) await chrome.storage.sync.set({ [WATCH.key(w.id)]: { ...cur, s } });
+    if (cur) await chrome.storage.sync.set({ [WATCH.key(w.id)]: { ...cur, s, v: VOIR.SEARCH } });
     return s;
   },
 
@@ -263,22 +307,59 @@ const VOIR = {
     return median(Object.values(state).flatMap((s) => s.delays || []));
   },
 
+  // Version of the way series are searched: a series not found with an older one is searched
+  // again (2: sorted by popularity, two pages).
+  SEARCH: 2,
+
+  // A search on voiranime, sorted by popularity ("Populaire" on the site): with its default
+  // order ("Pertinence"), "One Piece" lists ten spin-offs and films but not the series itself.
+  searchUrl(q, page = 1) {
+    return `${VOIR.ORIGIN}/${page > 1 ? `page/${page}/` : ""}?s=${encodeURIComponent(q)}&post_type=wp-manga&m_orderby=trending`;
+  },
+
+  // One page of results: { items: [{ slug, name }], more }
+  async search(q, page = 1) {
+    const html = await VOIR.get(VOIR.searchUrl(q, page));
+    const items = [];
+    for (const m of html.matchAll(/<h3 class="h4">\s*<a href="https:\/\/voiranime\.cx\/anime\/([^"/]+)\/">([^<]+)<\/a>/g))
+      items.push({ slug: m[1], name: m[2].replace(/&#8217;/g, "’").replace(/&#038;|&amp;/g, "&").trim() });
+    return { items, more: html.includes(`/page/${page + 1}/?s=`) };
+  },
+
   // The voiranime slug of a subscription (VOSTFR version), searching by its titles.
   // voiranime's search is literal ("… Season 3" finds nothing when the site says "… 3") and may
   // answer a romaji query with the English name: any known title is accepted as a match, and
-  // the simplified forms are searched too.
+  // the simplified forms are searched too. The first page of each, then the second.
   async findSlug(sub) {
     const titles = [sub.t, sub.r].filter(Boolean);
     const wanted = new Set(titles.map(AL.words));
-    const queries = [...new Set([...titles, ...wanted])];
-    for (const q of queries) {
-      const html = await VOIR.get(`${VOIR.ORIGIN}/?s=${encodeURIComponent(q)}&post_type=wp-manga`);
-      for (const m of html.matchAll(/<h3 class="h4">\s*<a href="https:\/\/voiranime\.cx\/anime\/([^"/]+)\/">([^<]+)<\/a>/g)) {
-        const name = m[2].replace(/&#8217;/g, "’").replace(/&amp;/g, "&").trim();
-        if (!/\(VF\)\s*$/.test(name) && wanted.has(AL.words(name))) return m[1];
+    let queries = [...new Set([...titles, ...wanted])];
+    for (let page = 1; page <= 2 && queries.length; page++) {
+      const next = [];
+      for (const q of queries) {
+        const r = await VOIR.search(q, page);
+        const hit = r.items.find((it) => !/\(VF\)\s*$/.test(it.name) && wanted.has(AL.words(it.name)));
+        if (hit) return hit.slug;
+        if (r.more) next.push(q);
       }
+      queries = next;
     }
     return null;
+  },
+
+  // Full titles of the most popular series whose title contains these letters, without the
+  // season or subtitle ("kime" → "Kimetsu no Yaiba"), for searching AniList with whole words.
+  async baseTitles(text) {
+    const { items } = await VOIR.search(text);
+    const bases = items.map((it) =>
+      it.name
+        .replace(/\s*\(VF\)\s*$/, "")
+        .split(/\s*:\s/)[0]
+        .split(":")[0]
+        .replace(/\s+\d+$/, "")
+        .trim()
+    );
+    return [...new Set(bases.filter(Boolean))].slice(0, 2);
   },
 
   // A series page: French summary (when it says more than "Saison 2 de …"), first and last episodes
