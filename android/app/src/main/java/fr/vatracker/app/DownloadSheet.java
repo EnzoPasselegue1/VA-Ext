@@ -30,7 +30,7 @@ import java.util.Set;
  * "Télécharger" (Moon): the player's download page (/dwn/<id>) is loaded in a window of its own, of
  * which only the reCAPTCHA card is shown, in a sheet over the app. The viewer ticks the box
  * (that part is theirs); the page's countdown then runs, its "Télécharger" button is clicked here,
- * and the file goes to Downloads.
+ * and the file goes to Movies/VA Tracker.
  */
 final class DownloadSheet {
 
@@ -162,7 +162,7 @@ final class DownloadSheet {
         web.loadUrl(url);
     }
 
-    /** The file into Downloads, with a notification. */
+    /** The file into Movies/VA Tracker, with a notification. */
     private static void enqueue(Activity act, String dl, String ua, String disposition, String mime, TextView status, Dialog dialog) {
         act.runOnUiThread(() -> {
             try {
@@ -172,9 +172,9 @@ final class DownloadSheet {
                 if (cookie != null) req.addRequestHeader("Cookie", cookie);
                 if (ua != null) req.addRequestHeader("User-Agent", ua);
                 req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+                req.setDestinationInExternalPublicDir(Environment.DIRECTORY_MOVIES, "VA Tracker/" + name);
                 ((DownloadManager) act.getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(req);
-                Toast.makeText(act, "Téléchargement lancé : " + name, Toast.LENGTH_LONG).show();
+                Toast.makeText(act, "Téléchargement lancé dans Movies/VA Tracker : " + name, Toast.LENGTH_LONG).show();
                 dialog.dismiss();
             } catch (Exception e) {
                 status.setText("Téléchargement impossible : " + e.getMessage());
