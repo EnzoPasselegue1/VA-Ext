@@ -149,6 +149,25 @@ const AL = {
     });
   },
 
+  // Recommendations (quiz.js): series matching the questionnaire's filters, with what is needed
+  // to rank them (tags, popularity) and to leave sequels out. Filters left out must be
+  // undefined, not null (AniList refuses some null combinations).
+  async discover(f, pages = 2) {
+    const out = [];
+    for (let page = 1; page <= pages; page++) {
+      const d = await AL.gql(
+        `query($page:Int,$sort:[MediaSort],$g:[String],$x:[String],$t:[String],$fmt:[MediaFormat],$epG:Int,$epL:Int,$from:FuzzyDateInt,$to:FuzzyDateInt,$popG:Int,$popL:Int,$score:Int){
+          Page(page:$page,perPage:50){pageInfo{hasNextPage}
+            media(type:ANIME,isAdult:false,countryOfOrigin:"JP",status_not:NOT_YET_RELEASED,sort:$sort,genre_in:$g,genre_not_in:$x,tag_in:$t,format_in:$fmt,episodes_greater:$epG,episodes_lesser:$epL,startDate_greater:$from,startDate_lesser:$to,popularity_greater:$popG,popularity_lesser:$popL,averageScore_greater:$score){
+              ${AL.LIGHT} popularity tags { name rank } relations { edges { relationType } } }}}`,
+        { page, ...f }
+      );
+      out.push(...d.Page.media);
+      if (!d.Page.pageInfo.hasNextPage) break;
+    }
+    return out;
+  },
+
   // Everything shown on a series sheet
   async details(id) {
     const d = await AL.gql(

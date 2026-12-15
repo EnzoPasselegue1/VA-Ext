@@ -22,7 +22,7 @@ function vaMobile() {
     list: '<path d="M3 12h.01" /> <path d="M3 18h.01" /> <path d="M3 6h.01" /> <path d="M8 12h13" /> <path d="M8 18h13" /> <path d="M8 6h13" />',
   });
 
-  const sections = { home: homeEl, detail: detailEl, stats: statsEl, ach: achEl, explore: exploreEl, media: mediaEl };
+  const sections = { home: homeEl, detail: detailEl, stats: statsEl, ach: achEl, explore: exploreEl, media: mediaEl, quiz: quizEl };
   const LISTS = ["progress", "towatch", "finished"];
   let view = localStorage.getItem("va:view") || "list"; // "list" | "grid"
 
@@ -106,7 +106,7 @@ function vaMobile() {
     if (!achEl.hidden) return "ach";
     if (!statsEl.hidden) return "stats";
     if (!detailEl.hidden && detailFrom === "stats") return "stats";
-    if (!exploreEl.hidden || (!mediaEl.hidden && mediaFrom === "explore")) return "explore";
+    if (!exploreEl.hidden || !quizEl.hidden || (!mediaEl.hidden && ["explore", "quiz"].includes(mediaFrom))) return "explore";
     return tab === "calendar" && !homeEl.hidden ? "calendar" : "progress";
   }
 
