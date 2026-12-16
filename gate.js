@@ -54,7 +54,7 @@ function gateOpen() {
   const msg = el("div", "fr-msg");
   const legal = el("div", "gate-legal");
   const link = el("a");
-  link.href = "https://enzopasselegue1.github.io/VA-Ext/confidentialite.html";
+  link.href = "https://va-orga.github.io/VA-Tracker-releases/confidentialite.html";
   link.target = "_blank";
   link.textContent = "Confidentialité";
   legal.append("Un seul compte Google pour ton profil et la synchro de tes données. ", link);
