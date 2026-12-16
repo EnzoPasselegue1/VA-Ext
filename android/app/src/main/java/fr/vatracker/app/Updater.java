@@ -32,12 +32,13 @@ import java.util.regex.Pattern;
  * background (CheckWorker): a notification, once per version.
  */
 final class Updater {
-    private static final String RELEASES = "https://api.github.com/repos/EnzoPasselegue1/VA-Ext/releases?per_page=10";
+    private static final String RELEASES = "https://api.github.com/repos/Va-orga/VA-Tracker-releases/releases?per_page=10";
     private static final Pattern APK = Pattern.compile("^VA-Tracker-(\\d+(?:\\.\\d+)*)\\.apk$");
     private static final String CHANNEL = "updates";
     private static final String PREFS = "updater";
     private static final long EVERY_BG = 6 * 3600_000L; // background: GitHub allows 60 calls/h
     private static final long EVERY_APP = 15 * 60_000L;
+    private static final long LATER = 2 * 3600_000L; // after "Plus tard"
 
     record Update(String version, String url, String page, String notes) {}
 
@@ -156,9 +157,9 @@ final class Updater {
             Update u = latest(ctx);
             if (u == null) return;
             SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-            // "Plus tard": asked again the next day
+            // "Plus tard": asked again in 2 hours
             if (u.version.equals(p.getString("later", null))
-                    && System.currentTimeMillis() - p.getLong("laterAt", 0) < 24 * 3600_000L) return;
+                    && System.currentTimeMillis() - p.getLong("laterAt", 0) < LATER) return;
             new Handler(Looper.getMainLooper()).post(() -> {
                 if (a.isFinishing() || a.isDestroyed()) return;
                 String msg = "Version installée : " + installed(ctx) + "\n\n"
