@@ -1,23 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fb923c"/><stop offset="1" stop-color="#c2410c"/></linearGradient>
-    <filter id="rough" x="-10%" y="-10%" width="120%" height="120%">
-      <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" seed="7" result="n"/>
-      <feDisplacementMap in="SourceGraphic" in2="n" scale="14"/>
-    </filter>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ef4444"/><stop offset="1" stop-color="#991b1b"/></linearGradient>
+    <linearGradient id="hat" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#991b1b"/><stop offset="1" stop-color="#450a0a"/></linearGradient>
   </defs>
-<rect width="512" height="512" rx="112" fill="url(#bg)"/>
-<g stroke="#0b0908" fill="#0b0908"><g filter="url(#rough)" stroke-linecap="round" stroke-linejoin="round" fill="none">
+<!--BG--><rect width="512" height="512" rx="112" fill="url(#bg)"/>
+<g id="art">
+<g stroke="#ffffff" fill="none" stroke-linecap="round" stroke-linejoin="round">
     <path d="M96 150 L168 370 L232 150" stroke-width="46"/>
     <path d="M268 370 L338 150 L410 370" stroke-width="46"/>
     <path d="M298 300 L382 300" stroke-width="36"/>
-  </g>
-  <g filter="url(#rough)">
-    <path d="M160 368 q8 0 8 10 v70 a8 8 0 0 1 -16 0 v-70 q0 -10 8 -10z"/>
-    <path d="M226 165 q6 0 6 8 v40 a6 6 0 0 1 -12 0 v-40 q0 -8 6 -8z"/>
-    <path d="M404 362 q7 0 7 9 v96 a7 7 0 0 1 -14 0 v-96 q0 -9 7 -9z"/>
-    <path d="M276 362 q6 0 6 8 v44 a6 6 0 0 1 -12 0 v-44 q0 -8 6 -8z"/>
-    <path d="M340 304 q5 0 5 7 v54 a5 5 0 0 1 -10 0 v-54 q0 -7 5 -7z"/>
-    <circle cx="160" cy="476" r="7"/><circle cx="404" cy="492" r="6"/>
-    <circle cx="70" cy="140" r="9"/><circle cx="448" cy="210" r="6"/><circle cx="120" cy="420" r="5"/>
-  </g></g></svg>
+</g>
+<!-- santa hat on the A -->
+<g transform="translate(346 132) rotate(16)">
+  <path d="M-64 6 C-60 -58 -22 -104 28 -100 C 52 -98 70 -84 76 -62 C 60 -72 44 -64 58 6 Z" fill="url(#hat)"/>
+  <rect x="-76" y="-12" width="150" height="34" rx="17" fill="#fff" stroke="#7f1d1d" stroke-width="5"/>
+  <circle cx="76" cy="-62" r="19" fill="#fff" stroke="#7f1d1d" stroke-width="5"/>
+</g>
+</g>
+<!-- falling snow (outside the letters) -->
+<g fill="#fff" opacity=".9" id="flakes">
+  <circle cx="44" cy="64" r="7"/><circle cx="150" cy="52" r="5"/><circle cx="262" cy="70" r="4"/><circle cx="470" cy="60" r="6"/>
+  <circle cx="440" cy="130" r="4"/><circle cx="40" cy="250" r="5"/><circle cx="476" cy="310" r="6"/><circle cx="52" cy="340" r="4"/>
+  <circle cx="450" cy="420" r="5"/><circle cx="280" cy="470" r="4"/><circle cx="80" cy="470" r="6"/>
+</g>
+</svg>
