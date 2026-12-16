@@ -32,7 +32,7 @@ import java.util.regex.Pattern;
  * background (CheckWorker): a notification, once per version.
  */
 final class Updater {
-    private static final String RELEASES = "https://api.github.com/repos/Va-orga/VA-Tracker-releases/releases?per_page=10";
+    private static final String RELEASES = "https://api.github.com/repos/EnzoPasselegue1/VA-Ext/releases?per_page=10";
     private static final Pattern APK = Pattern.compile("^VA-Tracker-(\\d+(?:\\.\\d+)*)\\.apk$");
     private static final String CHANNEL = "updates";
     private static final String PREFS = "updater";
