@@ -20,12 +20,16 @@ import com.google.android.gms.cast.HlsVideoSegmentFormat;
 import com.google.android.gms.cast.MediaInfo;
 import com.google.android.gms.cast.MediaLoadRequestData;
 import com.google.android.gms.cast.MediaMetadata;
+import com.google.android.gms.cast.MediaSeekOptions;
+import com.google.android.gms.cast.MediaStatus;
 import com.google.android.gms.cast.framework.CastContext;
 import com.google.android.gms.cast.framework.CastSession;
 import com.google.android.gms.cast.framework.SessionManagerListener;
 import com.google.android.gms.cast.framework.media.RemoteMediaClient;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -33,7 +37,9 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -41,10 +47,15 @@ import java.util.concurrent.Executors;
  * Chromecast for the episode playing in BrowserActivity. The players (Web.playerScript) report
  * their video address; a round button (bottom left) appears when a Cast device is on the Wi-Fi,
  * and the address is sent to Google's default media receiver, which downloads the video itself.
+ * While the TV plays, its progress drives what the phone's player does on its own: the opening
+ * and ending are skipped, the episode is marked as watched at the ending, and with autoplay on
+ * the page opens the next episode, whose video then goes to the TV (content.js window.vaCast).
  */
 final class Caster {
     private static final String TAG = "VACast";
     private static final ExecutorService net = Executors.newSingleThreadExecutor();
+    private static final int NEXT_IN = 8000; // ms between the ending and the next episode (as player.js)
+    private static final double MIN_EPISODE = 300; // s: shorter videos aren't episodes (trailers…)
 
     private final Activity activity;
     private final WebView web;
@@ -57,6 +68,37 @@ final class Caster {
     private JSONObject media; // { url, type, time } from the player
     private String loadedUrl; // what the Chromecast is playing
     private Runnable chooser; // redraws the open device list when devices come and go
+
+    // The episode on the TV (reset by load())
+    private int gen; // load() count: page answers about an older episode are dropped
+    private JSONArray segments; // [{ type: "op"|"ed", start, end }] from the page (null: not asked yet)
+    private boolean autoNext, hasNext;
+    private String num; // episode number, for the messages
+    private long stateAt; // when the page was last asked
+    private final Set<Double> skipped = new HashSet<>(); // starts of the intervals already skipped
+    private boolean watched; // marked as watched
+    private long nextAt; // when the next episode opens (0: not planned)
+    private boolean nextSent;
+    private RemoteMediaClient tracked; // the client whose progress is followed
+    private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    private final RemoteMediaClient.ProgressListener progress = this::onProgress;
+    private final RemoteMediaClient.Callback status = new RemoteMediaClient.Callback() {
+        @Override
+        public void onStatusUpdated() {
+            RemoteMediaClient c = tracked;
+            if (c == null || loadedUrl == null) return;
+            MediaStatus st = c.getMediaStatus();
+            // The video ended on the TV (ending not known, or not skipped): watched, then the next one
+            if (st != null && st.getPlayerState() == MediaStatus.PLAYER_STATE_IDLE
+                    && st.getIdleReason() == MediaStatus.IDLE_REASON_FINISHED) {
+                MediaInfo info = c.getMediaInfo();
+                if (info != null && info.getStreamDuration() > 0 && info.getStreamDuration() < MIN_EPISODE * 1000) return;
+                markWatched();
+                if (autoNext && hasNext) openNext();
+            }
+        }
+    };
 
     private final MediaRouter.Callback routes = new MediaRouter.Callback() {
         @Override
@@ -85,12 +127,14 @@ final class Caster {
 
         @Override
         public void onSessionResumed(CastSession s, boolean wasSuspended) {
+            track(s.getRemoteMediaClient());
             refresh();
         }
 
         @Override
         public void onSessionEnded(CastSession s, int error) {
             loadedUrl = null;
+            track(null);
             refresh();
         }
 
@@ -209,6 +253,7 @@ final class Caster {
     private void refresh() {
         boolean on = session() != null;
         if (Dns.debug) Log.d(TAG, "devices " + devices().size() + (on ? " (connected)" : "") + (media != null ? " media" : ""));
+        web.setKeepScreenOn(on); // the page follows the TV: it must keep running
         button.setImageResource(on ? R.drawable.ic_cast_on : R.drawable.ic_cast);
         button.setColorFilter(on ? 0xFFF97316 : 0xFFFFFFFF);
         button.setVisibility(cast != null && !fullscreen ? View.VISIBLE : View.GONE); // hidden without Google Play services, and over a full-screen video
@@ -288,6 +333,14 @@ final class Caster {
         long position = (long) (m.optDouble("time", 0) * 1000);
         boolean hls = url.contains(".m3u8") || "hls".equalsIgnoreCase(m.optString("type"));
         loadedUrl = url;
+        gen++;
+        segments = null;
+        stateAt = 0;
+        skipped.clear();
+        watched = false;
+        nextAt = 0;
+        nextSent = false;
+        track(client);
         net.execute(() -> {
             boolean fmp4 = hls && fragmentedMp4(url);
             activity.runOnUiThread(() -> {
@@ -319,6 +372,111 @@ final class Caster {
                 refresh();
             });
         });
+    }
+
+    // ---- Following the TV ----
+
+    private void track(RemoteMediaClient client) {
+        if (tracked == client) return;
+        if (tracked != null) {
+            tracked.removeProgressListener(progress);
+            tracked.unregisterCallback(status);
+        }
+        tracked = client;
+        if (client != null) {
+            client.addProgressListener(progress, 1000);
+            client.registerCallback(status);
+        }
+    }
+
+    // Every second while the TV plays
+    private void onProgress(long posMs, long durMs) {
+        RemoteMediaClient c = tracked;
+        if (c == null || loadedUrl == null || posMs <= 0) return;
+        long now = System.currentTimeMillis();
+        // The skip times come late (AniSkip, the viewer's marks): ask again until there are some
+        if (now - stateAt > (segments == null || segments.length() == 0 ? 5000 : 30000)) readState();
+        double t = posMs / 1000.0, d = durMs / 1000.0;
+        if (d > 0 && d < MIN_EPISODE) return;
+
+        JSONObject ed = null;
+        if (segments != null)
+            for (int i = 0; i < segments.length(); i++) {
+                JSONObject s = segments.optJSONObject(i);
+                if (s != null && "ed".equals(s.optString("type"))) ed = s;
+            }
+
+        // The ending starts (or the video ends): watched, and the next episode is planned
+        if (!watched && ((ed != null && t >= ed.optDouble("start") - 0.5) || (d > 0 && t >= d - 1))) {
+            markWatched();
+            if (autoNext && hasNext && nextAt == 0) {
+                nextAt = now + NEXT_IN;
+                toast("Épisode suivant dans " + NEXT_IN / 1000 + " s");
+            }
+        }
+        if (nextAt > 0 && !nextSent && now >= nextAt && !c.isPaused()) {
+            openNext();
+            return;
+        }
+
+        // Opening / ending: jumped over once (going back into one leaves it playing)
+        if (segments == null || c.isPaused()) return;
+        for (int i = 0; i < segments.length(); i++) {
+            JSONObject s = segments.optJSONObject(i);
+            if (s == null) continue;
+            double start = s.optDouble("start"), end = s.optDouble("end");
+            if (!(t >= start && t < end - 1) || skipped.contains(start)) continue;
+            boolean op = "op".equals(s.optString("type"));
+            if (!op && nextAt > 0) continue; // the next episode is coming: the ending plays meanwhile
+            skipped.add(start);
+            c.seek(new MediaSeekOptions.Builder().setPosition((long) (end * 1000)).build());
+            toast(op ? "Opening passé" : "Ending passé");
+            return;
+        }
+    }
+
+    // What the page knows about the episode (content.js window.vaCast.state)
+    private void readState() {
+        stateAt = System.currentTimeMillis();
+        int g = gen;
+        web.evaluateJavascript("window.vaCast ? vaCast.state() : null", r -> {
+            if (g != gen || r == null || "null".equals(r)) return;
+            try {
+                Object v = new JSONTokener(r).nextValue(); // the JSON text, as a JS string
+                if (!(v instanceof String)) return;
+                JSONObject st = new JSONObject((String) v);
+                JSONArray segs = st.optJSONArray("segments");
+                segments = segs != null ? segs : new JSONArray();
+                autoNext = st.optBoolean("autoplay");
+                hasNext = st.optBoolean("hasNext");
+                num = st.isNull("num") ? null : st.optString("num");
+                if (Dns.debug) Log.d(TAG, "state ep " + num + " " + segments + (autoNext ? " auto" : "") + (hasNext ? " next" : ""));
+            } catch (Exception e) {
+                Log.w(TAG, "state", e);
+            }
+        });
+    }
+
+    private void markWatched() {
+        if (watched) return;
+        watched = true;
+        web.evaluateJavascript("window.vaCast && vaCast.watched()", null);
+        toast(num != null ? "Épisode " + num + " marqué comme vu" : "Épisode marqué comme vu");
+    }
+
+    // The page opens the next episode in place; its player starts, reports its video (onMedia),
+    // and the new video goes to the TV.
+    private void openNext() {
+        if (nextSent) return;
+        nextSent = true;
+        String was = loadedUrl;
+        web.evaluateJavascript("window.vaCast && vaCast.next()", null);
+        toast("Épisode suivant…");
+        // A player that waits for a tap on the phone: say so
+        ui.postDelayed(() -> {
+            if (session() != null && was != null && was.equals(loadedUrl))
+                toast("Lance l'épisode suivant sur le téléphone : il partira sur la TV");
+        }, 25000);
     }
 
     // HLS in .m4s pieces (VOE) or .ts (myTV): the receiver needs to be told
