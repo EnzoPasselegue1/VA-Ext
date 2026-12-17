@@ -21,6 +21,20 @@
   let autostart = false; // the player on screen was opened by autoplay: start it without a click
   let sources = null; // players of the episode opened by autoplay (the page's own list is the old one)
   setupAutoplay();
+  // Chromecast (Android app, Caster.java): the TV plays the video, so the app follows its
+  // progress and asks this page for the skip times, the marking and the next episode.
+  if (typeof VAPage !== "undefined")
+    window.vaCast = {
+      state: () =>
+        JSON.stringify({
+          num: current ? current.num : null,
+          segments: VASkip.segments,
+          autoplay: autoOn,
+          hasNext: !!document.querySelector("a.next_page"),
+        }),
+      watched: () => current && markWatched(),
+      next: () => goNext(),
+    };
   // The player's download arrow tried to open something (player-main.js): open it in a background tab
   window.addEventListener("message", (e) => {
     const d = e.data && e.data.vaDl;
